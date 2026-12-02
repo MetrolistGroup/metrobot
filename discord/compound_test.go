@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MetrolistGroup/metrobot/config"
@@ -23,6 +24,9 @@ func TestCompoundSigmaCommands(t *testing.T) {
 	}
 	defer database.Close()
 	if err := database.SetGSMArenaCache("wolfram:191cm to feet and inches", []byte("6 feet 3.2 inches")); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetGSMArenaCache(currencyCacheKey, []byte(testCurrencyRates)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,6 +68,22 @@ func TestCompoundSigmaCommands(t *testing.T) {
 		{"incomplete trailing block", "{{>>wa 2+2}} and {{>>wa 3+5", []string{"4"}},
 		{"another command", "a reminder {{>>rmme}} please", []string{"Usage: `>>rmme <when> [text]` (e.g. `>>rmme 45m pizza out`, `>>rmme 1h30m call mom`, `>>rmme 2d`)"}},
 		{"standalone unchanged", ">>wa 2+2", []string{"4"}},
+		{"currency in prose", "I got it for {{40pln}}!", []string{"40 PLN ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"currency whitespace and case", "before {{ \n 40 PlN \n }} after", []string{"40 PLN ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"decimal comma", "{{12,50gbp}}", []string{"12.5 GBP ≈ 15.62 USD · 14.38 EUR\n-# Daily rates · 2026-12-02"}},
+		{"USD source", "{{40usd}}", []string{"40 USD ≈ 40.00 USD · 36.80 EUR\n-# Daily rates · 2026-12-02"}},
+		{"EUR source", "{{9.2eur}}", []string{"9.2 EUR ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"JPY source", "{{1500jpy}}", []string{"1500 JPY ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"KWD source", "{{3kwd}}", []string{"3 KWD ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"crypto", "{{.0002btc}}", []string{"0.0002 BTC ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"longer currency code", "{{10usdt}}", []string{"10 USDT ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"numeric currency code", "{{40 1inch}}", []string{"40 1INCH ≈ 20.00 USD · 18.40 EUR\n-# Daily rates · 2026-12-02"}},
+		{"negative amount", "{{-40pln}}", []string{"-40 PLN ≈ -10.00 USD · -9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"zero amount", "{{0pln}}", []string{"0 PLN ≈ 0.00 USD · 0.00 EUR\n-# Daily rates · 2026-12-02"}},
+		{"currency and command order", "{{>>wa 2+2}} then {{40pln}} then {{>>wa 3+5}} and {{8gbp}}", []string{"4", "40 PLN ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02", "8", "8 GBP ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
+		{"unknown currency", "{{40xyz}}", []string{"Unknown or unsupported currency code: XYZ."}},
+		{"amount overflow", "{{" + strings.Repeat("9", 400) + "usd}}", []string{"That amount is too large to convert."}},
+		{"conversion overflow", "{{" + strings.Repeat("9", 308) + "btc}}", []string{"That amount is too large to convert."}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			replies = nil
@@ -83,6 +103,7 @@ func TestCompoundSigmaCommandsIgnoreNonCommands(t *testing.T) {
 	for _, content := range []string{
 		"ordinary text", "a bare >>wa 2+2 in prose", "{{}}", "{{not a command}}",
 		"{{>>unknown}}", "{{>>wa 2+2}", "{>>wa 2+2}}", "{{>>wa 2+2",
+		"40pln", "{{40}}", "{{40pln", "{{40..2pln}}", "{{40,00,00pln}}", "{{NaNusd}}", "{{Infusd}}",
 	} {
 		if testBot().handleCompoundSigmaCommands(nil, &discord.Message{}, content) {
 			t.Errorf("handled non-command %q", content)

@@ -33,7 +33,8 @@ func (b *Bot) handleCompoundSigmaCommands(s *bot.Client, m *discord.Message, con
 			return handled
 		}
 		content = rest
-		if b.handleSigmaCommand(s, m, strings.TrimSpace(command)) {
+		command = strings.TrimSpace(command)
+		if b.handleCurrencyConversion(s, m, command) || b.handleSigmaCommand(s, m, command) {
 			handled = true
 		}
 	}

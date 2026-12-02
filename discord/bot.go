@@ -72,6 +72,7 @@ type Bot struct {
 	reminderMu           sync.Mutex
 	reminderTimers       map[int64]*time.Timer
 	wolframKey           atomic.Uint64
+	currencyMu           sync.Mutex
 	TimedBanRestorer     func()
 	ready                chan struct{}
 	readyOnce            sync.Once
