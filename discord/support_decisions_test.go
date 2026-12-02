@@ -538,10 +538,12 @@ func TestConfiguredSupportDecisionsUsedByMessageHandler(t *testing.T) {
 		requests <- request
 		return supportTestDecision(request, "none", .01, .99), nil
 	})
-	b.onMessageCreate(client, supportTestMessage(20))
+	m := supportTestMessage(20)
+	m.Content = "How do I collect Metrolist logs?"
+	b.onMessageCreate(client, m)
 	select {
 	case request := <-requests:
-		if request.State.(supportDecisionState).Message != "How do I install the nightly build?" {
+		if request.State.(supportDecisionState).Message != m.Content {
 			t.Fatal("wrong current message")
 		}
 	case <-time.After(time.Second):

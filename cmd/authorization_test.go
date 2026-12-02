@@ -7,7 +7,7 @@ import (
 )
 
 func TestNativePermissionFailurePreventsModerationMutation(t *testing.T) {
-	for _, action := range []string{"ban", "dban", "tban", "sban", "kick", "mute", "warn", "unwarn"} {
+	for _, action := range []string{"ban", "dban", "tban", "sban", "kick", "mute", "warn", "automatic warn", "unwarn"} {
 		t.Run(action, func(t *testing.T) {
 			database := openTimerTestDB(t)
 			if err := database.AddAdmin("discord", "legacy-admin", "old-owner"); err != nil {
@@ -41,6 +41,8 @@ func TestNativePermissionFailurePreventsModerationMutation(t *testing.T) {
 				_, _, err = h.Mute(banner, "legacy-admin", "target", time.Hour, "reason")
 			case "warn":
 				_, _, _, err = w.Warn(banner, "legacy-admin", "target", "reason")
+			case "automatic warn":
+				_, _, _, err = w.WarnAutomatic(banner, "legacy-admin", "target", "reason")
 			case "unwarn":
 				_, _, err = w.Unwarn("discord", "legacy-admin", "target", 1, banner)
 			}

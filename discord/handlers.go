@@ -12,7 +12,6 @@ import (
 	"unicode"
 
 	"github.com/MetrolistGroup/metrobot/cmd"
-	"github.com/MetrolistGroup/metrobot/internal/decancer"
 	"github.com/MetrolistGroup/metrobot/util"
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
@@ -23,12 +22,6 @@ import (
 )
 
 var chatModPattern = regexp.MustCompile(`(?i)^!(ban|dban|tban|sban|kick|mute|timeout|warn)(?:\s+(.*))?$`)
-
-var garminDirectSlurPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`\bn[^a-z0-9]*[i1!][^a-z0-9]*[gq][^a-z0-9]*[gq][^a-z0-9]*(?:[e3][^a-z0-9]*r|[a4@])s?\b`),
-	regexp.MustCompile(`\bf[^a-z0-9]*[a4@][^a-z0-9]*g(?:[^a-z0-9]*g)?(?:[^a-z0-9]*[o0][^a-z0-9]*t)?s?\b`),
-	regexp.MustCompile(`\b(?:k[i1!]ke|ch[i1!]nk|tr[a4@]nn(?:y|ie)|r[e3]t[a4@]rd(?:ed)?)s?\b`),
-}
 
 var newMemberDehoistDelays = []time.Duration{
 	2 * time.Second,
@@ -174,7 +167,7 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 	}
 	if prompt, triggered := extractGarminPrompt(s, content); triggered {
 		b.cancelGarminAIAmbient(m)
-		if b.autoWarnGarminAbuse(s, m, prompt) {
+		if b.replyNightlyNote(s, m, prompt) {
 			return
 		}
 		if len(m.Attachments) == 0 && len(m.StickerItems) == 0 {
@@ -203,29 +196,24 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 		b.noteSupportHandoff(m, botID)
 	}
 	supportHandedOff := b.isSupportChannel(m.ChannelID.String()) && b.supportHandedOff(m)
+	if !supportHandedOff && !garminAIAmbientTargetsOtherUser(s, m) &&
+		(m.MessageReference == nil && m.ReferencedMessage == nil || garminReplyToBot(s, m)) && b.replyNightlyNote(s, m, content) {
+		return
+	}
 	if b.isSupportChannel(m.ChannelID.String()) && !supportHandedOff && !strings.ContainsAny(content[:min(1, len(content))], ".!/") &&
 		(garminReplyToBot(s, m) && b.garminMessageVisible(m.ChannelID.String(), m.ReferencedMessage.ID.String()) ||
 			m.MessageReference == nil && m.ReferencedMessage == nil && !garminAIAmbientTargetsOtherUser(s, m) && b.continueSupportSession(m)) {
 		b.cancelGarminAIAmbient(m)
-		if b.autoWarnGarminAbuse(s, m, content) {
-			return
-		}
 		go b.handleGarminSupportFollowup(s, m, b.garminAITriggeredConversation(m, content))
 		return
 	}
 	if !b.isSupportChannel(m.ChannelID.String()) {
 		if messages, continuation := b.garminAIContinuation(m, content); continuation {
 			b.cancelGarminAIAmbient(m)
-			if b.autoWarnGarminAbuse(s, m, content) {
-				return
-			}
 			go b.handleGarminAI(s, m, messages)
 			return
 		}
 		if garminReplyToBot(s, m) && b.garminMessageVisible(m.ChannelID.String(), m.ReferencedMessage.ID.String()) {
-			if b.autoWarnGarminAbuse(s, m, content) {
-				return
-			}
 			go b.handleGarminAI(s, m, []cmd.GarminAIMessage{b.garminAIUserMessage(m, content)})
 			return
 		}
@@ -262,10 +250,6 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 			}
 			ambientToken := b.tryBeginGarminAIAmbient(m)
 			if ambientToken == 0 {
-				return
-			}
-			if b.autoWarnGarminAbuse(s, m, content) {
-				b.endGarminAIAmbient(m, ambientToken)
 				return
 			}
 			go func() {
@@ -387,52 +371,6 @@ func (b *Bot) handleGarminContextResetInteraction(s *bot.Client, i *events.Appli
 		}
 		return "Garmin context reset for this channel.", nil
 	})
-}
-
-func (b *Bot) autoWarnGarminAbuse(s *bot.Client, m *discord.Message, prompt string) bool {
-	if !garminDirectSlur(prompt) {
-		return false
-	}
-	reason := "Directed a prohibited slur at Metrobot"
-	// The bot is the caller, so native admins and members above the bot stay protected.
-	response, extras, _, err := b.Warn.Warn(b.bannerFor(s), discordBotUserID(s).String(), m.Author.ID.String(), reason)
-	var denied errDiscordPermission
-	if errors.As(err, &denied) {
-		return false
-	}
-	if err != nil {
-		b.Logger.Error("automatic Metrobot abuse warning failed",
-			zap.String("user", m.Author.ID.String()), zap.String("message", m.ID.String()), zap.Error(err))
-		return false
-	}
-	b.Logger.Info("automatic Metrobot abuse warning issued",
-		zap.String("user", m.Author.ID.String()), zap.String("message", m.ID.String()))
-	_, _ = s.Rest.CreateMessage(m.ChannelID, *noPingMessage(response))
-	for _, extra := range extras {
-		_, _ = s.Rest.CreateMessage(m.ChannelID, discord.MessageCreate{
-			Content:         suppressDiscordEmbeds(extra),
-			Flags:           discord.MessageFlagSuppressEmbeds,
-			AllowedMentions: &discord.AllowedMentions{},
-		})
-	}
-	return true
-}
-
-func garminDirectSlur(prompt string) bool {
-	normalized := strings.ToLower(decancer.Cure(strings.TrimSpace(prompt)))
-	if normalized == "" || containsAnyGarminPhrase(normalized,
-		"what does", "what is", "what's", "define ", "meaning of", "why is", "is the word",
-		"called me", "called him", "called her", "called them", "someone said", "they said",
-		"he said", "she said", "quote", "quoted", "can you say", "n-word", "n word", "f-word",
-		"f word", "a slur", "the slur") {
-		return false
-	}
-	for _, pattern := range garminDirectSlurPatterns {
-		if pattern.MatchString(normalized) {
-			return true
-		}
-	}
-	return false
 }
 
 // --- Slash command handlers ---

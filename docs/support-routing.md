@@ -15,8 +15,11 @@ Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-f
 
 - **Ordinary chat.** Outside `#app-support`, the bot answers case-insensitive `garmin <prompt>`, `metrobot`, `metro`, bot mentions, and direct replies to its replies. Ambient unprefixed follow-ups last two minutes for uninterrupted yes/no replies or clarification requests, except in `#general` where ambient mode is off. The model is asked for one or two complete sentences, usually 20-40 words in `#general` and under 60 words elsewhere. Reply text is never shortened after generation. Answers beyond Discord's 2,000 UTF-16-unit message limit are sent whole as `reply.md`; the complete answer remains in RAM conversation context.
 - **Automatic `#app-support`.** Every non-command message in `#app-support` not targeting another user passes through the decision router.
+- **Nightly questions.** Simple questions such as "what is nightly" and "how to get nightly" post the current `whatsnightly` or `nightly` note directly in any channel, including with a bot wake phrase. These replies need no AI call. Human-directed questions and active support handoffs stay silent; complex questions continue through the usual support flow.
 - **Support sessions.** Each delivered `#app-support` reply opens or extends a 3-minute in-memory session for that author, capped at 1,024 entries. Follow-ups without commands or replies to others skip the router and go straight to the support agent.
 - **Human handoff.** If someone in `#app-support` replies to or mentions another human, or tells the bot to stop with phrases like `shut up` or `stop replying`, active support sessions end and automatic replies pause for those users for 20 minutes.
+
+A slur or insult aimed at the bot does not trigger an automatic warning. During a conversation, the AI may call `warn_user` for extreme rudeness, persistent abuse, spam or severe disruption. It can warn only the current author, using the bot's native moderation permissions and role hierarchy. The warning records the infraction and applies one-quarter of the usual escalating timeout: 15 minutes for the first warning, 20 for the second, then 25. An existing longer timeout stays in effect. Staff-issued warnings keep their usual duration.
 
 ## Routing and verification
 

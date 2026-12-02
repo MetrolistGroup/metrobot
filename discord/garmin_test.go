@@ -475,29 +475,6 @@ func TestHandleGarminAIDoNotRespond(t *testing.T) {
 	}
 }
 
-func TestGarminDirectSlurDetection(t *testing.T) {
-	for _, prompt := range []string{
-		"you are a nigger",
-		"f.a.g.g.o.t",
-		"stupid r3tard",
-	} {
-		if !garminDirectSlur(prompt) {
-			t.Errorf("garminDirectSlur(%q) = false, want true", prompt)
-		}
-	}
-	for _, prompt := range []string{
-		"what does the n-word mean?",
-		"someone called me a faggot",
-		"why is nigger a slur?",
-		"fuck you",
-		"hello",
-	} {
-		if garminDirectSlur(prompt) {
-			t.Errorf("garminDirectSlur(%q) = true, want false", prompt)
-		}
-	}
-}
-
 func TestGarminAIUserMessageIncludesImageAttachments(t *testing.T) {
 	message := &discord.Message{
 		ChannelID:         snowflakeID("100000000000000005"),

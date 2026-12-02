@@ -19,6 +19,66 @@ func newWarnMuteHandlers(t *testing.T) (*db.DB, *recordingScheduler, *Moderation
 	return d, s, m, &WarnHandler{DB: d, Moderation: m}
 }
 
+func TestAutomaticWarningTimeoutIsOneQuarter(t *testing.T) {
+	for _, automatic := range []bool{false, true} {
+		for prior := range 3 {
+			d, scheduler, _, w := newWarnMuteHandlers(t)
+			banner := newStateBanner()
+			for range prior {
+				if _, err := d.AddWarning(banner.Platform(), "400", "earlier", "mod"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			warn := w.Warn
+			want := time.Hour + time.Duration(prior)*20*time.Minute
+			if automatic {
+				warn = w.WarnAutomatic
+				want /= 4
+			}
+			start := time.Now()
+			if _, _, _, err := warn(banner, "mod", "400", "Repeated disruption"); err != nil {
+				t.Fatal(err)
+			}
+			until := time.Unix(banner.mutedUntil, 0)
+			if until.Before(start.Add(want-time.Second)) || until.After(time.Now().Add(want)) {
+				t.Fatalf("automatic=%v prior=%d timeout=%v, want %v", automatic, prior, until.Sub(start), want)
+			}
+			rows, err := d.GetPendingMutes()
+			count, countErr := d.GetWarningCount(banner.Platform(), "400")
+			if err != nil || countErr != nil || count != prior+1 || len(rows) != 1 || rows[0].ExpiresAt != banner.mutedUntil || len(scheduler.callbacks) != 1 {
+				t.Fatalf("warning was not recorded with a restart-safe timeout: count=%d rows=%+v err=%v countErr=%v", count, rows, err, countErr)
+			}
+			scheduler.callbacks[0]()
+			if banner.mutedUntil != 0 {
+				t.Fatal("warning timeout did not expire")
+			}
+		}
+	}
+}
+
+func TestAutomaticWarningPreservesLongerMute(t *testing.T) {
+	_, scheduler, moderation, warnings := newWarnMuteHandlers(t)
+	banner := newStateBanner()
+	if _, _, err := moderation.Mute(banner, "mod", "400", time.Hour, "existing"); err != nil {
+		t.Fatal(err)
+	}
+	until := banner.mutedUntil
+	if _, _, _, err := warnings.WarnAutomatic(banner, "mod", "400", "Repeated disruption"); err != nil {
+		t.Fatal(err)
+	}
+	if banner.mutedUntil != until || len(scheduler.callbacks) != 2 {
+		t.Fatal("automatic warning shortened an existing timeout")
+	}
+	scheduler.callbacks[0]()
+	if banner.mutedUntil == 0 {
+		t.Fatal("old timer ended the replacement timeout")
+	}
+	scheduler.callbacks[1]()
+	if banner.mutedUntil != 0 {
+		t.Fatal("replacement timeout did not expire")
+	}
+}
+
 func TestWarnTimeoutReplacesShorterMute(t *testing.T) {
 	d, s, m, w := newWarnMuteHandlers(t)
 	b := newStateBanner()

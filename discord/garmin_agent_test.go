@@ -150,6 +150,7 @@ func garminDiscoveryTestBot(t *testing.T) *Bot {
 	}
 	return &Bot{
 		DB: database, Notes: &cmd.NotesHandler{DB: database}, garminMemory: memory,
+		Warn:            &cmd.WarnHandler{DB: database},
 		Config:          testConfig(config.Config{DiscordGuildID: "100000000000000012"}),
 		garminGitHub:    gh.NewAssistantClient("", "MetrolistGroup", "Metrolist"),
 		garminFirecrawl: firecrawl.NewClient([]string{"fake"}), gsmarena: gsmarena.New(database),
@@ -1071,11 +1072,13 @@ func TestGarminToolsForRequestFiltersUnavailableCapabilities(t *testing.T) {
 		{"note catalog", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.DB = nil }, []string{"list_notes"}},
 		{"notes", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Notes = nil }, []string{"get_note"}},
 		{"notes database", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Notes.DB = nil }, []string{"get_note"}},
+		{"warnings", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Warn = nil }, []string{"warn_user"}},
+		{"warnings database", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Warn.DB = nil }, []string{"warn_user"}},
 		{"memory", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.garminMemory = nil }, []string{"remember"}},
-		{"discord rest", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Rest = nil }, []string{"react_to_message", "list_discord_emojis", "view_discord_emoji", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel"}},
-		{"discord cache", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Caches = nil }, []string{"read_channel_history", "remember"}},
-		{"guild config", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Config = nil }, []string{"get_discord_profile", "search_discord_members", "remember", "read_community_channel"}},
-		{"invalid guild config", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Config.DiscordGuildID = "invalid" }, []string{"get_discord_profile", "search_discord_members", "remember"}},
+		{"discord rest", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Rest = nil }, []string{"react_to_message", "list_discord_emojis", "view_discord_emoji", "warn_user", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel"}},
+		{"discord cache", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Caches = nil }, []string{"warn_user", "read_channel_history", "remember"}},
+		{"guild config", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Config = nil }, []string{"warn_user", "get_discord_profile", "search_discord_members", "remember", "read_community_channel"}},
+		{"invalid guild config", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Config.DiscordGuildID = "invalid" }, []string{"warn_user", "get_discord_profile", "search_discord_members", "remember"}},
 		{"no consent", func(_ *Bot, _ *bot.Client, m *discord.Message) { m.Content = "hey" }, []string{"remember"}},
 		{"no Manage Server", func(_ *Bot, _ *bot.Client, m *discord.Message) { m.Member = &discord.Member{} }, []string{"remember"}},
 		{"legacy owner ID without Manage Server", func(_ *Bot, _ *bot.Client, m *discord.Message) {
@@ -1127,7 +1130,7 @@ func TestGarminAppSupportCapabilityAllowlist(t *testing.T) {
 	message.Author.ID = snowflakeID(garminNyxID)
 	message.Content = "remember that minky is in coolchannel; what is the KMP preview status?"
 	messages := []cmd.GarminAIMessage{{Role: "user", Content: message.Content}}
-	want := []string{"do_not_respond", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "list_notes", "get_note", "load_skill", "load_support_guide"}
+	want := []string{"do_not_respond", "warn_user", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "list_notes", "get_note", "load_skill", "load_support_guide"}
 	if got := garminToolNames(b.garminToolsForRequest(session, message, messages, false)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("support capability scope = %v, want %v", got, want)
 	}
@@ -1206,7 +1209,7 @@ func TestGarminReadableChannelForConversation(t *testing.T) {
 }
 
 func garminDefaultToolNames() []string {
-	return []string{"react_to_message", "list_discord_emojis", "view_discord_emoji", "do_not_respond", "calculate_math", "get_nanoreview_device", "get_technicalcity_device", "get_gsmarena_phone", "search_web", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "get_github_user", "search_github_repositories", "get_github_repository", "get_github_commits", "get_github_file", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel", "load_skill", "load_support_guide"}
+	return []string{"react_to_message", "list_discord_emojis", "view_discord_emoji", "do_not_respond", "warn_user", "calculate_math", "get_nanoreview_device", "get_technicalcity_device", "get_gsmarena_phone", "search_web", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "get_github_user", "search_github_repositories", "get_github_repository", "get_github_commits", "get_github_file", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel", "load_skill", "load_support_guide"}
 }
 
 func garminToolNames(tools []cmd.GarminAITool) []string {

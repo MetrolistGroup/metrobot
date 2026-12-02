@@ -24,6 +24,14 @@ func (h *WarnHandler) SetCaseHandler(ch *CaseHandler) {
 }
 
 func (h *WarnHandler) Warn(banner PlatformBanner, callerID, targetID, reason string) (string, []string, *db.Case, error) {
+	return h.warn(banner, callerID, targetID, reason, false)
+}
+
+func (h *WarnHandler) WarnAutomatic(banner PlatformBanner, callerID, targetID, reason string) (string, []string, *db.Case, error) {
+	return h.warn(banner, callerID, targetID, reason, true)
+}
+
+func (h *WarnHandler) warn(banner PlatformBanner, callerID, targetID, reason string, automatic bool) (string, []string, *db.Case, error) {
 	platform := banner.Platform()
 
 	if err := banner.CanManageMember(callerID, targetID, "warn"); err != nil {
@@ -54,6 +62,9 @@ func (h *WarnHandler) Warn(banner PlatformBanner, callerID, targetID, reason str
 
 	// Calculate escalating timeout: 1h + (count-1) * 20m
 	timeoutDuration := time.Hour + time.Duration(count-1)*20*time.Minute
+	if automatic {
+		timeoutDuration /= 4
+	}
 	moderation := h.Moderation
 	if moderation == nil {
 		moderation = &ModerationHandler{DB: h.DB}

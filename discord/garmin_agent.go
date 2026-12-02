@@ -50,9 +50,9 @@ var (
 	garminAIMathSubtractionPattern  = regexp.MustCompile(`[0-9]\s*-\s*[0-9]`)
 	garminAICommitRequestPattern    = regexp.MustCompile(`\bcommits?\b`)
 	garminGitHubSearchTermPattern   = regexp.MustCompile(`(?:[^\s"]+|"[^"]*")+`)
-	garminAITextActionLinePattern   = regexp.MustCompile(`(?im)^\s*(?:get_metrolist_changes|get_metrolist_commit|get_metrolist_issue|search_metrolist_code|get_metrolist_file|react_to_message|list_discord_emojis|view_discord_emoji|do_not_respond|remember_user_info|forget_user_info|search_github_repositories|get_github_repository|get_github_commits|get_github_file|search_web|read_channel_history|calculate_math|get_gsmarena_phone|get_nanoreview_device|get_technicalcity_device|get_metrolist_status|search_metrolist_issues|get_github_user|list_notes|get_note|get_discord_profile|search_discord_members|read_community_channel|load_skill|load_support_guide)\b[^\r\n]*(?:\r?\n|$)`)
+	garminAITextActionLinePattern   = regexp.MustCompile(`(?im)^\s*(?:get_metrolist_changes|get_metrolist_commit|get_metrolist_issue|search_metrolist_code|get_metrolist_file|react_to_message|list_discord_emojis|view_discord_emoji|do_not_respond|warn_user|remember_user_info|forget_user_info|search_github_repositories|get_github_repository|get_github_commits|get_github_file|search_web|read_channel_history|calculate_math|get_gsmarena_phone|get_nanoreview_device|get_technicalcity_device|get_metrolist_status|search_metrolist_issues|get_github_user|list_notes|get_note|get_discord_profile|search_discord_members|read_community_channel|load_skill|load_support_guide)\b[^\r\n]*(?:\r?\n|$)`)
 	garminAIUserMemoryOfferPattern  = regexp.MustCompile(`(?i)\b(?:(?:do you want|would you like|want me|should i|shall i|can i|could i|may i)(?:\s+me)?\s+(?:to\s+)?(?:save|store|remember|retain|keep|note)\b|(?:do you want|would you like|want)\s+(?:this|that|it)\s+(?:saved|stored|remembered|retained|kept|noted)\b|(?:let me|how about i|i\s+(?:can|could|will|'ll|would like to|'d like to))\s+(?:save|store|remember|retain|keep|note)\s+(?:this|that|it|your)\b)`)
-	garminAIInternalToolNamePattern = regexp.MustCompile(`(?i)\b(?:get_metrolist_changes|get_metrolist_commit|get_metrolist_issue|search_metrolist_code|get_metrolist_file|do_not_respond|react_to_message|list_discord_emojis|view_discord_emoji|search_github_repositories|get_github_repository|get_github_commits|get_github_file|search_web|read_channel_history|calculate_math|get_gsmarena_phone|get_nanoreview_device|get_technicalcity_device|get_metrolist_status|search_metrolist_issues|get_github_user|list_notes|get_note|get_discord_profile|search_discord_members|read_community_channel|load_skill|load_support_guide)\b`)
+	garminAIInternalToolNamePattern = regexp.MustCompile(`(?i)\b(?:get_metrolist_changes|get_metrolist_commit|get_metrolist_issue|search_metrolist_code|get_metrolist_file|do_not_respond|warn_user|react_to_message|list_discord_emojis|view_discord_emoji|search_github_repositories|get_github_repository|get_github_commits|get_github_file|search_web|read_channel_history|calculate_math|get_gsmarena_phone|get_nanoreview_device|get_technicalcity_device|get_metrolist_status|search_metrolist_issues|get_github_user|list_notes|get_note|get_discord_profile|search_discord_members|read_community_channel|load_skill|load_support_guide)\b`)
 	garminAIContextOnlyQueryPattern = regexp.MustCompile(`(?i)\b(?:(?:that|this|those|these|the(?: same)?)\s+(?:plugin|extension|package|library|project|repository|repo|app|tool|website|page|article|paper|image|picture|gif|one)|(?:to|for|of|about)\s+(?:it|them))\s*(?:,\s*)?(?:please)?[.!?]*$`)
 	garminDNRPattern                = regexp.MustCompile(`(?i)\bdnr\b`)
 )
@@ -108,6 +108,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 	if !strings.Contains(systemPrompt, cmd.GarminReplyStyle) {
 		systemPrompt += "\n\n" + cmd.GarminReplyStyle
 	}
+	systemPrompt += "\n\n" + garminModerationInstructions
 	if !appSupport {
 		systemPrompt += "\n\n" + cmd.GarminEmbedInstructions
 	}
@@ -613,7 +614,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 			}
 			if handled {
 				result.Unverified = appSupport && supportRetries > 0
-				result.Interacted = toolCall.Function.Name == "react_to_message"
+				result.Interacted = toolCall.Function.Name == "react_to_message" || toolCall.Function.Name == "warn_user"
 				result.Silent = true
 				result.Conversation = conversation
 				return result, nil
