@@ -2,6 +2,8 @@ package discord
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"image"
 	"image/color"
 	_ "image/png"
@@ -9,7 +11,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/MetrolistGroup/metrobot/cmd"
 	"github.com/disgoorg/disgo/discord"
 	"go.uber.org/zap"
 )
@@ -127,7 +131,7 @@ func TestQuoteMessageCommandClipsSelectedMessage(t *testing.T) {
 }
 
 func TestQuoteTriggersAndImageOutput(t *testing.T) {
-	for _, trigger := range []string{"ogc", " OGC ", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote"} {
+	for _, trigger := range []string{"ogc", " OGC ", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote", "garmin quote this", " Garmin quote this "} {
 		if !isQuoteTrigger(trigger) {
 			t.Errorf("isQuoteTrigger(%q) = false", trigger)
 		}
@@ -154,5 +158,165 @@ func TestQuoteTriggersAndImageOutput(t *testing.T) {
 	}
 	if format != "png" || cfg.Width != quoteWidth || cfg.Height != quoteHeight {
 		t.Fatalf("quote image = %s %dx%d", format, cfg.Width, cfg.Height)
+	}
+}
+
+func TestGarminQuoteAction(t *testing.T) {
+	for _, test := range []struct {
+		name, args, wantID                                                              string
+		reply, deleted, reset, ambient, expired, missing, empty, sendFailure, noHistory bool
+	}{
+		{name: "current message without a quote request", args: `{}`, wantID: "1000"},
+		{name: "replied message", args: `{}`, reply: true, wantID: "999"},
+		{name: "selected bot message", args: `{"message_id":"998"}`, wantID: "998"},
+		{name: "explicit target overrides reply", args: `{"message_id":"998"}`, reply: true, wantID: "998"},
+		{name: "active ambient conversation", args: `{}`, ambient: true, wantID: "1000"},
+		{name: "invalid ID", args: `{"message_id":"bogus"}`},
+		{name: "invalid arguments", args: `{`},
+		{name: "deleted target", args: `{"message_id":"999"}`, deleted: true},
+		{name: "target before reset", args: `{"message_id":"999"}`, reset: true},
+		{name: "expired ambient request", args: `{}`, expired: true},
+		{name: "missing message", args: `{"message_id":"999"}`, missing: true},
+		{name: "missing history permission", args: `{"message_id":"999"}`, noHistory: true},
+		{name: "message without text", args: `{"message_id":"999"}`, empty: true},
+		{name: "upload failure", args: `{}`, sendFailure: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			message := garminHistoryTestMessage()
+			message.Content = "garmin, that's hilarious"
+			prompt := "that's hilarious"
+			if test.reply {
+				message.MessageReference = &discord.MessageReference{MessageID: snowflakePtr("999")}
+			}
+			b := &Bot{Logger: zap.NewNop()}
+			if test.deleted {
+				b.garminDeletedMessages = map[string]time.Time{message.ChannelID.String() + "\x00999": time.Now().Add(time.Hour)}
+			}
+			if test.reset {
+				b.garminContextCutoffs = map[string]string{message.ChannelID.String(): "999"}
+			}
+			if test.ambient {
+				seedGarminAmbientExchange(b, message, "that was funny.")
+				message.ID = snowflakeID("1000")
+				message.Content = "can you explain that"
+				prompt = message.Content
+				b.garminAIAmbientBusy = map[string]uint64{garminAIUserContextKey(message): 1}
+			}
+			uploaded := make(chan string, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/members/"+message.Author.ID.String()):
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{"user": message.Author, "roles": []string{}})
+				case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/messages/"):
+					if test.missing {
+						w.WriteHeader(http.StatusNotFound)
+						return
+					}
+					content := "a message from another author"
+					if test.empty {
+						content = ""
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"id": r.URL.Path[strings.LastIndexByte(r.URL.Path, '/')+1:], "channel_id": message.ChannelID.String(), "content": content,
+						"author": map[string]any{"id": "123456789012345678", "username": "another-bot", "bot": true},
+					})
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/channels/"+message.ChannelID.String()+"/messages"):
+					if test.sendFailure {
+						w.WriteHeader(http.StatusForbidden)
+						return
+					}
+					if err := r.ParseMultipartForm(4 << 20); err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					defer r.MultipartForm.RemoveAll()
+					var payload discord.MessageCreate
+					if err := json.Unmarshal([]byte(r.FormValue("payload_json")), &payload); err != nil {
+						t.Error(err)
+					}
+					file, header, err := r.FormFile("files[0]")
+					if err != nil {
+						t.Error(err)
+						w.WriteHeader(http.StatusBadRequest)
+						return
+					}
+					defer file.Close()
+					cfg, format, err := image.DecodeConfig(file)
+					if err != nil || format != "png" || cfg.Width != quoteWidth || cfg.Height != quoteHeight || header.Filename != "quote.png" {
+						t.Errorf("invalid quote upload: %s %dx%d, err=%v", format, cfg.Width, cfg.Height, err)
+					}
+					if payload.Content != "" || payload.AllowedMentions == nil || payload.AllowedMentions.RepliedUser {
+						t.Errorf("unexpected quote text or mentions: %+v", payload)
+					}
+					uploaded <- snowflakeString(payload.MessageReference.MessageID)
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"id":"1001"}`))
+				case r.Method == http.MethodGet && (strings.Contains(r.URL.Path, "/avatars/") || strings.Contains(r.URL.Path, "/members/")):
+					w.WriteHeader(http.StatusNotFound)
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			session := mustTestClient(t)
+			permissions := discord.PermissionViewChannel | discord.PermissionReadMessageHistory
+			if test.noHistory {
+				permissions = discord.PermissionViewChannel
+			}
+			cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{
+				Guild: discord.Guild{ID: *message.GuildID},
+				Roles: []discord.Role{{ID: *message.GuildID, Name: "@everyone", Permissions: permissions}},
+			}})
+			session.Caches.AddChannel(testChannel(t, map[string]any{"id": message.ChannelID.String(), "guild_id": message.GuildID.String(), "name": "chat"}))
+			session.Rest = testREST(server.Client())
+			session.Rest.HTTPClient().Transport = rewriteDiscordTransport{base: session.Rest.HTTPClient().Transport, target: server.URL}
+			calls := 0
+			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
+				calls++
+				if !garminToolAvailable(request.Tools, "quote_message") || !strings.Contains(request.Context, `"message_id":"1000"`) {
+					t.Fatal("quote action or current message ID is missing")
+				}
+				return garminHistoryTestCall("quote_message", test.args), nil
+			})
+			var result *garminAIResult
+			var err error
+			if test.expired {
+				visible, handled, actionErr := b.handleGarminAIMessageActionIfVisible(session, message, garminHistoryTestCall("quote_message", test.args).Message.ToolCalls[0], 1)
+				if visible || handled || actionErr != nil {
+					t.Fatalf("expired action visible=%v handled=%v error=%v", visible, handled, actionErr)
+				}
+			} else {
+				var ambientToken uint64
+				if test.ambient {
+					ambientToken = 1
+				}
+				result, err = b.runGarminAIWithMode(context.Background(), session, message, []cmd.GarminAIMessage{{Role: "user", Content: prompt}}, test.ambient, ambientToken)
+				if calls != 1 {
+					t.Fatalf("model calls = %d, want 1", calls)
+				}
+			}
+			if test.wantID != "" {
+				if err != nil || result == nil || !result.Silent || !result.Interacted || result.ToolCalls != 1 {
+					t.Fatalf("quote action result=%+v err=%v", result, err)
+				}
+				select {
+				case got := <-uploaded:
+					if got != test.wantID {
+						t.Fatalf("quoted message = %s, want %s", got, test.wantID)
+					}
+				default:
+					t.Fatal("quote was not uploaded")
+				}
+			} else if !test.expired && err == nil {
+				t.Fatal("invalid quote action succeeded")
+			}
+			if len(uploaded) != 0 {
+				t.Fatal("unexpected quote upload")
+			}
+		})
 	}
 }

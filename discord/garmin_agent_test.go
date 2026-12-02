@@ -1075,7 +1075,7 @@ func TestGarminToolsForRequestFiltersUnavailableCapabilities(t *testing.T) {
 		{"warnings", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Warn = nil }, []string{"warn_user"}},
 		{"warnings database", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Warn.DB = nil }, []string{"warn_user"}},
 		{"memory", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.garminMemory = nil }, []string{"remember"}},
-		{"discord rest", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Rest = nil }, []string{"react_to_message", "list_discord_emojis", "view_discord_emoji", "warn_user", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel"}},
+		{"discord rest", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Rest = nil }, []string{"react_to_message", "quote_message", "list_discord_emojis", "view_discord_emoji", "warn_user", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel"}},
 		{"discord cache", func(_ *Bot, s *bot.Client, _ *discord.Message) { s.Caches = nil }, []string{"warn_user", "read_channel_history", "remember"}},
 		{"guild config", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Config = nil }, []string{"warn_user", "get_discord_profile", "search_discord_members", "remember", "read_community_channel"}},
 		{"invalid guild config", func(b *Bot, _ *bot.Client, _ *discord.Message) { b.Config.DiscordGuildID = "invalid" }, []string{"warn_user", "get_discord_profile", "search_discord_members", "remember"}},
@@ -1144,7 +1144,7 @@ func TestGarminAppSupportCapabilityAllowlist(t *testing.T) {
 	if err != nil || !result.Silent || result.ToolCalls != 0 || result.Interacted {
 		t.Fatalf("support text action bypassed scope: result=%+v, error=%v", result, err)
 	}
-	for _, name := range []string{"search_web", "read_channel_history", "read_community_channel", "get_discord_profile", "search_discord_members", "remember"} {
+	for _, name := range []string{"quote_message", "search_web", "read_channel_history", "read_community_channel", "get_discord_profile", "search_discord_members", "remember"} {
 		output, _, updated := b.executeGarminAITool(context.Background(), session, message, garminHistoryTestCall(name, `{}`).Message.ToolCalls[0])
 		if !strings.Contains(garminToolResultError(output), "unavailable to the app-support agent") || updated {
 			t.Fatalf("direct support %s bypassed scope: %s", name, output)
@@ -1209,7 +1209,7 @@ func TestGarminReadableChannelForConversation(t *testing.T) {
 }
 
 func garminDefaultToolNames() []string {
-	return []string{"react_to_message", "list_discord_emojis", "view_discord_emoji", "do_not_respond", "warn_user", "calculate_math", "get_nanoreview_device", "get_technicalcity_device", "get_gsmarena_phone", "search_web", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "get_github_user", "search_github_repositories", "get_github_repository", "get_github_commits", "get_github_file", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel", "load_skill", "load_support_guide"}
+	return []string{"react_to_message", "quote_message", "list_discord_emojis", "view_discord_emoji", "do_not_respond", "warn_user", "calculate_math", "get_nanoreview_device", "get_technicalcity_device", "get_gsmarena_phone", "search_web", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "get_github_user", "search_github_repositories", "get_github_repository", "get_github_commits", "get_github_file", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel", "load_skill", "load_support_guide"}
 }
 
 func garminToolNames(tools []cmd.GarminAITool) []string {
@@ -1389,7 +1389,7 @@ func TestSanitizeGarminInternalToolDisclosure(t *testing.T) {
 }
 
 func TestGarminDiscoveryToolTextIsNotDisclosed(t *testing.T) {
-	for _, name := range []string{"load_skill", "load_support_guide", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_community_channel"} {
+	for _, name := range []string{"quote_message", "load_skill", "load_support_guide", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_community_channel"} {
 		if got := sanitizeGarminInternalToolDisclosure("which tool?", "i use "+name); strings.Contains(got, name) {
 			t.Errorf("internal tool disclosure escaped: %s", got)
 		}

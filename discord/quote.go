@@ -83,7 +83,7 @@ var (
 
 func isQuoteTrigger(content string) bool {
 	switch strings.ToLower(strings.TrimSpace(content)) {
-	case "ogc", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote":
+	case "ogc", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote", "garmin quote this":
 		return true
 	default:
 		return false
@@ -102,21 +102,27 @@ func (b *Bot) handleQuoteReply(s *bot.Client, command *discord.Message) {
 	if target.GuildID == nil {
 		target.GuildID = command.GuildID
 	}
+	if target.ChannelID == 0 {
+		target.ChannelID = command.ChannelID
+	}
 
+	if err := b.sendQuote(s, target); err != nil {
+		b.Logger.Error("failed to send quote", zap.String("message", target.ID.String()), zap.Error(err))
+		sendReply(s, command.ChannelID.String(), command.ID.String(), "I couldn't quote that message.", false, b.Logger)
+	}
+}
+
+func (b *Bot) sendQuote(s *bot.Client, target *discord.Message) error {
 	data, err := b.makeQuoteImage(s, target)
 	if err != nil {
-		b.Logger.Error("failed to make quote", zap.String("message", target.ID.String()), zap.Error(err))
-		sendReply(s, command.ChannelID.String(), command.ID.String(), "I couldn't quote that message.", false, b.Logger)
-		return
+		return err
 	}
-	_, err = s.Rest.CreateMessage(command.ChannelID, discord.MessageCreate{
+	_, err = s.Rest.CreateMessage(target.ChannelID, discord.MessageCreate{
 		Files:            []*discord.File{{Name: "quote.png", Reader: bytes.NewReader(data)}},
 		AllowedMentions:  &discord.AllowedMentions{},
 		MessageReference: &discord.MessageReference{MessageID: snowflakePtr(target.ID.String())},
 	})
-	if err != nil {
-		b.Logger.Error("failed to send quote", zap.String("message", target.ID.String()), zap.Error(err))
-	}
+	return err
 }
 
 func (b *Bot) handleQuoteInteraction(s *bot.Client, i *events.ApplicationCommandInteractionCreate) {

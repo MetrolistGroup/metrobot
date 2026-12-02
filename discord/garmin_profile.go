@@ -45,6 +45,7 @@ func garminDiscordContext(b *Bot, s *bot.Client, m *discord.Message, messages []
 
 	context := map[string]any{
 		"current_user":     author,
+		"message_id":       m.ID.String(),
 		"channel_id":       m.ChannelID.String(),
 		"guild_id":         snowflakeString(m.GuildID),
 		"current_utc_time": time.Now().UTC().Format(time.RFC3339),

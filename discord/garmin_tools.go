@@ -26,6 +26,7 @@ type garminToolArgs struct {
 	Channel    string   `json:"channel"`
 	Username   string   `json:"username"`
 	UserID     string   `json:"user_id"`
+	MessageID  string   `json:"message_id"`
 	Repository string   `json:"repository"`
 	Path       string   `json:"path"`
 	Ref        string   `json:"ref"`
@@ -277,6 +278,42 @@ func (b *Bot) handleGarminAIMessageAction(s *bot.Client, m *discord.Message, cal
 			return false, fmt.Errorf("invalid warning arguments: %w", err)
 		}
 		return b.warnGarminUser(s, m, args.Reason)
+	case "quote_message":
+		if b.isSupportChannel(m.ChannelID.String()) {
+			return false, fmt.Errorf("quoting is unavailable to the app-support agent")
+		}
+		var args garminToolArgs
+		if err := json.Unmarshal([]byte(call.Function.Arguments), &args); err != nil {
+			return false, fmt.Errorf("invalid quote arguments: %w", err)
+		}
+		targetID := m.ID
+		if args.MessageID != "" {
+			targetID = snowflakeID(args.MessageID)
+		} else if m.MessageReference != nil && m.MessageReference.MessageID != nil {
+			targetID = *m.MessageReference.MessageID
+		} else if m.ReferencedMessage != nil {
+			targetID = m.ReferencedMessage.ID
+		}
+		if targetID == 0 || !b.garminMessageVisibleLocked(m.ChannelID.String(), targetID.String()) {
+			return false, fmt.Errorf("quote target is invalid or no longer visible")
+		}
+		target := *m
+		if targetID != m.ID {
+			if err := confirmGarminHistoryAccess(context.Background(), s, m); err != nil {
+				return false, err
+			}
+			fetched, err := s.Rest.GetMessage(m.ChannelID, targetID)
+			if err != nil {
+				return false, fmt.Errorf("fetching quote target: %w", err)
+			}
+			target = *fetched
+		}
+		target.GuildID = m.GuildID
+		target.ChannelID = m.ChannelID
+		if err := b.sendQuote(s, &target); err != nil {
+			return false, err
+		}
+		return true, nil
 	case "react_to_message":
 		if m != nil && b.isSupportChannel(m.ChannelID.String()) {
 			return false, fmt.Errorf("reactions are unavailable to the app-support agent")
@@ -302,7 +339,7 @@ func (b *Bot) handleGarminAIMessageAction(s *bot.Client, m *discord.Message, cal
 }
 
 func (b *Bot) handleGarminAIMessageActionIfVisible(s *bot.Client, m *discord.Message, call cmd.GarminAIToolCall, ambientToken uint64) (bool, bool, error) {
-	if ambientToken != 0 && call.Function.Name != "warn_user" {
+	if ambientToken != 0 && call.Function.Name != "warn_user" && call.Function.Name != "quote_message" {
 		handled, err := b.handleGarminAIMessageAction(s, m, call, ambientToken)
 		return b.garminAIAmbientRequestActive(m, ambientToken), handled, err
 	}
@@ -708,7 +745,7 @@ func (b *Bot) garminToolsForRequest(s *bot.Client, m *discord.Message, messages 
 			return b.Notes == nil || b.Notes.DB == nil
 		case "remember":
 			return b.garminMemory == nil || !garminRememberRequested(m.Content) || garminPerUserMemoryRequest(m.Content)
-		case "react_to_message":
+		case "react_to_message", "quote_message":
 			return s == nil || s.Rest == nil || m.ID == 0 || m.ChannelID == 0
 		case "list_discord_emojis", "view_discord_emoji":
 			return s == nil || s.Rest == nil || m.GuildID == nil || *m.GuildID == 0
@@ -751,6 +788,7 @@ func (b *Bot) garminCanManageMemory(s *bot.Client, m *discord.Message) bool {
 
 var garminAITools = []cmd.GarminAITool{
 	garminTool("react_to_message", "Add one to three reactions to the user's current message and send no text reply. Use a standard Unicode reaction or an exact current server emoji name from list_discord_emojis.", `{"type":"object","properties":{"emoji":{"type":"string","description":"One Unicode reaction or exact current server custom emoji name"},"emojis":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":3}},"additionalProperties":false}`),
+	garminTool("quote_message", "Render any message in this channel as a quote image with its original text and author, then send no text reply. You may quote at your discretion without an explicit request. Omit message_id to quote the replied-to message, or the current message when there is no reply.", `{"type":"object","properties":{"message_id":{"type":"string","pattern":"^[0-9]+$","description":"Exact message ID in the current channel, from supplied context or read_channel_history"}},"additionalProperties":false}`),
 	garminTool("list_discord_emojis", "List the custom emojis currently available in this Discord server, including exact names and shortcodes.", `{"type":"object","properties":{},"additionalProperties":false}`),
 	garminTool("view_discord_emoji", "Inspect one current server custom emoji by exact name. Its image is supplied as visual input on the next turn.", `{"type":"object","properties":{"name":{"type":"string","description":"Exact name from list_discord_emojis or available_custom_emojis"}},"required":["name"],"additionalProperties":false}`),
 	garminTool("do_not_respond", "Intentionally send no reply and no reaction. Use for bait, spam, repetition, or a message that genuinely needs no acknowledgment. Do not use to avoid a sincere answerable question.", `{"type":"object","properties":{},"additionalProperties":false}`),
