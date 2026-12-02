@@ -25,6 +25,60 @@ func TestGarminPromptSupportsSporadicDetailedConversation(t *testing.T) {
 	}
 }
 
+func TestGarminReplyExplanationKeepsContextAndLookupPrivacySeparate(t *testing.T) {
+	const quoted = "Fym Treble, Treble-compliant, A/B or A-Only, Odin + Frija/SAMFW, and VoLTE"
+	for _, mode := range []string{"chat", "general", "custom prompt"} {
+		t.Run(mode, func(t *testing.T) {
+			b := garminDiscoveryTestBot(t)
+			message := garminHistoryTestMessage()
+			if mode == "general" {
+				message.ChannelID = snowflakeID(garminGeneralID)
+			}
+			if mode == "custom prompt" {
+				if err := b.DB.SetGarminSystemPrompt("You are Metrobot with a custom base prompt."); err != nil {
+					t.Fatal(err)
+				}
+			}
+			session := mustTestClient(t)
+			session.Caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: snowflakeID("123")}})
+			message.Content = "<@123> Garmin answer this"
+			message.ReferencedMessage = &discord.Message{
+				ID: snowflakeID("999"), GuildID: message.GuildID, ChannelID: message.ChannelID,
+				Content: quoted, Author: message.Author,
+			}
+			prompt, triggered := extractGarminPrompt(session, message.Content)
+			if !triggered {
+				t.Fatal("mention followed by Garmin did not trigger a reply")
+			}
+			messages := b.garminAITriggeredConversation(message, prompt)
+			calls := 0
+			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
+				calls++
+				if strings.Count(request.SystemPrompt, cmd.GarminConversationRule) != 1 {
+					t.Fatal("alias and reply guidance must apply once, including with a custom prompt")
+				}
+				for _, required := range []string{`"replied_to_message"`, quoted, "These restrictions apply only to external lookups", "This does not prevent answering from supplied context"} {
+					if !strings.Contains(request.Context, required) {
+						t.Errorf("reply request lost %q", required)
+					}
+				}
+				latest := request.Messages[len(request.Messages)-1]
+				if latest.Content != "Garmin answer this" || len(latest.Images) != 0 {
+					t.Fatalf("reply text was merged into the public lookup request: %#v", latest)
+				}
+				if garminPublicLookupArgumentsAllowed("search_github_repositories", garminToolArgs{Query: "Treble"}, []string{garminUserText(request.Messages)}) {
+					t.Fatal("private reply text became an authorized public lookup subject")
+				}
+				return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", Content: "Treble separates Android from device-specific vendor code."}}, nil
+			})
+			result, err := b.runGarminAI(context.Background(), nil, message, messages)
+			if err != nil || result == nil || result.Answer == "" || result.ToolCalls != 0 || calls != 1 {
+				t.Fatalf("local reply explanation failed: result=%+v calls=%d err=%v", result, calls, err)
+			}
+		})
+	}
+}
+
 func TestRunGarminAILoadsLivePersistentBasePrompt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bot.db")
 	database, err := db.Open(path)

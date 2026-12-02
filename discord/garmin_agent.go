@@ -88,6 +88,9 @@ func (b *Bot) runGarminAIWithMode(ctx context.Context, s *bot.Client, m *discord
 		if !strings.Contains(systemPrompt, cmd.GarminWebLookupRule) {
 			systemPrompt += "\n\n" + cmd.GarminWebLookupRule
 		}
+		if !strings.Contains(systemPrompt, cmd.GarminConversationRule) {
+			systemPrompt += "\n\n" + cmd.GarminConversationRule
+		}
 		systemPrompt += `
 
 Runtime conversation and retrieval guidance:
@@ -138,14 +141,14 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 	if appSupport {
 		discordContext += "\n\nFor support research, use short public symptom/feature keywords and synonyms against the fixed official Metrolist repository. Resolve a follow-up's topic from the supplied conversation without asking the user to repeat it. Never send personal details, credentials, private channel text or logs to public searches."
 	} else {
-		discordContext += "\n\nPublic lookup subjects and account values must come from the current user request or successful public lookup results from this request. GitHub search subjects must be contiguous phrases in one of those sources, optionally combined with fixed filters such as is:open; a named README may resolve to README.md. Never use retained conversation, Discord profiles, notes or private history as lookup arguments. Ask the user to restate a public subject when needed."
+		discordContext += "\n\nPublic lookup subjects and account values must come from the current user request or successful public lookup results from this request. GitHub search subjects must be contiguous phrases in one of those sources, optionally combined with fixed filters such as is:open; a named README may resolve to README.md. Never use retained conversation, Discord profiles, notes or private history as lookup arguments. These restrictions apply only to external lookups. Use supplied reply text and conversation to answer, explain or summarize without a lookup when possible. Ask for a public search subject only if an external lookup is necessary."
 	}
 	// Retention drops tool provenance, so prior chat is never authorized search text.
 	restrictWebQuery := len(messages) > 1 || m.ReferencedMessage != nil
 	if restrictWebQuery && !appSupport {
-		discordContext += "\n\nFor privacy, any web search query must exactly match this current user request, without text from earlier messages: " + mustJSON(webQuery) + ". If the subject is only in prior chat, ask the user to restate a self-contained public search subject."
+		discordContext += "\n\nFor privacy, any web search query must exactly match this current user request, without text from earlier messages: " + mustJSON(webQuery) + ". If an external lookup is necessary and its subject is only in prior chat, ask for a self-contained public search subject. This does not prevent answering from supplied context."
 		if webQuery == "" {
-			discordContext += "\nNo self-contained public search subject is named. Ask for the subject instead of searching or guessing a link."
+			discordContext += "\nNo self-contained public search subject is named. Answer from supplied context when possible; ask for a subject only if an external lookup is necessary. Never guess a link."
 		}
 	}
 	if ambient {

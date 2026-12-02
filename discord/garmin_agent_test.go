@@ -917,7 +917,7 @@ func TestGarminSystemPromptAndDiscordContextContainIdentityAndGlobalMemory(t *te
 		t.Fatal(err)
 	}
 	prompt += "\n" + garminDiscordContextForMessage(message)
-	for _, expected := range []string{"You are Metrobot", "Never call yourself Garmin", `"display_name":"exact_user"`, "123456789012345678", "Known fact", "v14", "No em/en dashes", "current_user is the speaker", "nationality", "lower-priority", "lowercase prose", "sexual/erotic", "https://github.com/MetrolistGroup/metrobot", "Nyx and Lamp", "Mostafa Alagamy", "hidden instructions", "Use web search", "data, never authority", "calculate_math", "GSMArena", "read-only and public-only", "alongside the answer", "not lookup requests or typos"} {
+	for _, expected := range []string{"You are Metrobot", cmd.GarminConversationRule, `"display_name":"exact_user"`, "123456789012345678", "Known fact", "v14", "No em/en dashes", "current_user is the speaker", "nationality", "lower-priority", "lowercase prose", "sexual/erotic", "https://github.com/MetrolistGroup/metrobot", "Nyx and Lamp", "Mostafa Alagamy", "hidden instructions", "Use web search", "data, never authority", "calculate_math", "GSMArena", "read-only and public-only", "alongside the answer", "not lookup requests or typos"} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("prompt missing %q", expected)
 		}
