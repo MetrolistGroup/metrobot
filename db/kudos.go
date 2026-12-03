@@ -120,6 +120,28 @@ func (d *DB) KudosRank(userID string) (int, error) {
 	return rank, err
 }
 
+type DebtEntry struct {
+	UserID string
+	Debt   int64
+}
+
+func (d *DB) DebtLeaderboard(limit int) ([]DebtEntry, error) {
+	rows, err := d.conn.Query(`SELECT borrower, remaining FROM kud_loans WHERE remaining > 0 ORDER BY remaining DESC, borrower LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []DebtEntry
+	for rows.Next() {
+		var entry DebtEntry
+		if err := rows.Scan(&entry.UserID, &entry.Debt); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
+}
+
 type StarEntry struct {
 	UserID string
 	Stars  int64

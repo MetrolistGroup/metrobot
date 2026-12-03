@@ -56,6 +56,8 @@ func (b *Bot) handleSigmaCommand(s *bot.Client, m *discord.Message, content stri
 		b.handleDaily(s, m, userID)
 	case "lb":
 		b.handleKudosLeaderboard(s, m, userID)
+	case "dlb":
+		b.handleDebtLeaderboard(s, m)
 	case "starlb", "stars":
 		b.handleStarLeaderboard(s, m)
 	case "slots":
@@ -152,6 +154,24 @@ func (b *Bot) handleKudosLeaderboard(s *bot.Client, m *discord.Message, userID s
 	rank, rankErr := b.DB.KudosRank(userID)
 	if balanceErr == nil && rankErr == nil && rank > 0 {
 		fmt.Fprintf(&out, "-# You: #%d · %s", rank, kudMoney(balance))
+	}
+	b.kudosText(s, m, out.String())
+}
+
+func (b *Bot) handleDebtLeaderboard(s *bot.Client, m *discord.Message) {
+	entries, err := b.DB.DebtLeaderboard(10)
+	if err != nil {
+		b.Logger.Error("failed to load debt leaderboard", zap.Error(err))
+		b.kudosText(s, m, "The Kud bank is down. Try again in a bit.")
+		return
+	}
+	var out strings.Builder
+	out.WriteString("**Debt leaderboard**\n")
+	if len(entries) == 0 {
+		out.WriteString("Nobody has any unpaid Kud debt.\n")
+	}
+	for index, entry := range entries {
+		fmt.Fprintf(&out, "%d. <@%s> · %s owed\n", index+1, entry.UserID, kudMoney(entry.Debt))
 	}
 	b.kudosText(s, m, out.String())
 }

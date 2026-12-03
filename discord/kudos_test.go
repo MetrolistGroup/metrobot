@@ -1,11 +1,47 @@
 package discord
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/MetrolistGroup/metrobot/db"
 )
+
+func TestDebtLeaderboardReply(t *testing.T) {
+	ranked := fmt.Sprintf("**Debt leaderboard**\n1. <@3> · %s owed\n2. <@1> · %s owed\n", kudMoney(300), kudMoney(200))
+	for _, test := range []struct {
+		name, command, want string
+		closed              bool
+	}{
+		{"outstanding debt", ">>dlb", ranked, false},
+		{"inline and uppercase", "look {{>>DLB}}", ranked, false},
+		{"database unavailable", ">>dlb", "The Kud bank is down. Try again in a bit.", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			b, client, delivery := kudTestBot(t)
+			for borrower, amount := range map[string]int64{"1": 500, "3": 300} {
+				if err := b.DB.FundKudLoan("2", borrower, amount); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := b.DB.AddKudos("1", 1500); err != nil {
+				t.Fatal(err)
+			}
+			if test.closed {
+				b.DB.Close()
+			}
+			message := kudTestMessage(30)
+			message.Content = test.command
+			b.onMessageCreate(client, message)
+			delivery.mu.Lock()
+			defer delivery.mu.Unlock()
+			if len(delivery.payloads) != 1 || delivery.payloads[0]["content"] != test.want {
+				t.Fatalf("replies = %#v, want %q", delivery.payloads, test.want)
+			}
+		})
+	}
+}
 
 func TestSlotsReturnToPlayer(t *testing.T) {
 	n := len(slotSymbols)

@@ -2,6 +2,7 @@ package db
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -42,6 +43,34 @@ func TestKudosDailySpendAndLeaderboard(t *testing.T) {
 	}
 	if rank, err := database.KudosRank("a"); err != nil || rank != 2 {
 		t.Fatalf("rank = %d %v", rank, err)
+	}
+}
+
+func TestDebtLeaderboard(t *testing.T) {
+	database := kudTestDB(t)
+	if entries, err := database.DebtLeaderboard(10); err != nil || len(entries) != 0 {
+		t.Fatalf("empty leaderboard = %#v %v", entries, err)
+	}
+	if _, err := database.AddKudos("lender", 2000); err != nil {
+		t.Fatal(err)
+	}
+	for _, loan := range []DebtEntry{{"a", 500}, {"b", 300}, {"c", 100}, {"d", 300}} {
+		if err := database.FundKudLoan("lender", loan.UserID, loan.Debt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := database.AddKudos("a", 1500); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.AddKudos("c", 500); err != nil {
+		t.Fatal(err)
+	}
+	want := []DebtEntry{{"b", 300}, {"d", 300}, {"a", 200}}
+	for _, limit := range []int{0, 2, 10} {
+		entries, err := database.DebtLeaderboard(limit)
+		if expected := want[:min(limit, len(want))]; err != nil || !slices.Equal(entries, expected) {
+			t.Errorf("leaderboard limit %d = %#v %v, want %#v", limit, entries, err, expected)
+		}
 	}
 }
 

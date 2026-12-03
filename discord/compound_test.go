@@ -68,6 +68,8 @@ func TestCompoundSigmaCommands(t *testing.T) {
 		{"incomplete trailing block", "{{>>wa 2+2}} and {{>>wa 3+5", []string{"4"}},
 		{"another command", "a reminder {{>>rmme}} please", []string{"Usage: `>>rmme <when> [text]` (e.g. `>>rmme 45m pizza out`, `>>rmme 1h30m call mom`, `>>rmme 2d`)"}},
 		{"standalone unchanged", ">>wa 2+2", []string{"4"}},
+		{"debt leaderboard", ">>dlb", []string{"**Debt leaderboard**\nNobody has any unpaid Kud debt.\n"}},
+		{"inline debt leaderboard", "the debt list {{ >>DLB }}", []string{"**Debt leaderboard**\nNobody has any unpaid Kud debt.\n"}},
 		{"currency in prose", "I got it for {{40pln}}!", []string{"40 PLN ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
 		{"currency whitespace and case", "before {{ \n 40 PlN \n }} after", []string{"40 PLN ≈ 10.00 USD · 9.20 EUR\n-# Daily rates · 2026-12-02"}},
 		{"decimal comma", "{{12,50gbp}}", []string{"12.5 GBP ≈ 15.62 USD · 14.38 EUR\n-# Daily rates · 2026-12-02"}},
