@@ -33,13 +33,17 @@ const (
 var Payouts = [Bins]float64{25, 7, 2.5, 1.5, 1, 0.6, 0.5, 0.6, 1, 1.5, 2.5, 7, 25}
 
 // Path turns a 64-bit random draw into a Rows-bit path (bit r = right on row r).
-// Row 0 is 50/50; each later bounce keeps its previous direction with probability 9/16
-// so balls spread further toward the outer bins than a pure binomial drop.
+// Row 0 is 50/50; each later bounce reads 5 bits and keeps its previous direction
+// with probability 18/32 on rows 1-4 and 17/32 after, for a 97.4% RTP.
 func Path(sample uint64) uint16 {
 	dir := sample & 1
 	path := uint16(dir)
 	for row := 1; row < Rows; row++ {
-		if (sample>>(1+4*(row-1)))&0xf >= 9 {
+		flipAt := uint64(17)
+		if row <= 4 {
+			flipAt = 18
+		}
+		if (sample>>(1+5*(row-1)))&0x1f >= flipAt {
 			dir ^= 1
 		}
 		path |= uint16(dir) << row

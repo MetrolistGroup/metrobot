@@ -282,7 +282,7 @@ func TestKudFullPlinkoResultsFitDiscord(t *testing.T) {
 
 func TestKudPlinkoBallsPayIndependentlyAndKeepResults(t *testing.T) {
 	g := &kudGame{bet: 100, entrants: []kudEntrant{{userID: "1", name: "one"}, {userID: "2", name: "two"}}}
-	paths := []uint64{0, ^uint64(0), 1, 9 << 1}
+	paths := []uint64{0, ^uint64(0), 1, 31 << 1}
 	calls := 0
 	g.rollPlinko(func() uint64 {
 		path := paths[calls]

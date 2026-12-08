@@ -1,6 +1,7 @@
 package discord
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -79,5 +80,25 @@ func TestCookieCommandRoutesAndValidates(t *testing.T) {
 	b.handleCookie(client, m, "1")
 	if _, _, ok, _ := b.DB.GiveCookie("1", "3", time.Now()); ok {
 		t.Fatal("mention did not spend the giver's daily cookie")
+	}
+}
+
+func TestKudSlowdown(t *testing.T) {
+	for _, c := range []struct {
+		bet    int64
+		recent int
+		want   float64
+	}{
+		{50, 1, 1}, {10_000, 15, 1}, {100_000, 1, 2}, {100_000_000, 1, 5},
+		{50, 19, 2}, {100_000_000, 19, 10}, {100_000_000, 100, kudSlowdownMax},
+	} {
+		if got := kudSlowdown(c.bet, c.recent); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("kudSlowdown(%d, %d) = %.2f, want %.2f", c.bet, c.recent, got, c.want)
+		}
+	}
+	b, _, _ := kudTestBot(t)
+	b.armKudRateLimit("1", "plinko", 100_000_000)
+	if wait, _ := b.onCooldown("plinko", "1"); wait < 149*time.Second || wait > 150*time.Second {
+		t.Fatalf("max-stake plinko cooldown = %s, want 150s", wait)
 	}
 }

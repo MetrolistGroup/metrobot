@@ -3,6 +3,7 @@ package discord
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -59,10 +60,38 @@ func (b *Bot) checkKudRateLimit(userID, game string) error {
 	return nil
 }
 
-// armKudRateLimit starts both layers. Call it only after a stake is held.
-func (b *Bot) armKudRateLimit(userID, game string) {
-	b.setCooldown("kud", userID, b.kudCooldownFor(userID, kudBlanketCooldown))
-	b.setCooldown(game, userID, b.kudCooldownFor(userID, kudGameCooldowns[game]))
+const (
+	kudBurstWindow         = 10 * time.Minute
+	kudBurstFree           = 15 // Stakes per window before the burst slowdown starts.
+	kudSlowdownMax float64 = 12
+)
+
+// kudSlowdown stretches cooldowns for big stakes (+1x per 10x above 10k, so 100M waits 5x)
+// and for bursts (+0.25x per stake past kudBurstFree in the window), capped at kudSlowdownMax.
+func kudSlowdown(bet int64, recent int) float64 {
+	stake := 1 + max(0, math.Log10(float64(bet)/10_000))
+	burst := 1 + 0.25*float64(max(0, recent-kudBurstFree))
+	return math.Min(kudSlowdownMax, stake*burst)
+}
+
+// armKudRateLimit starts both layers, scaled by kudSlowdown. Call it only after a stake is held.
+func (b *Bot) armKudRateLimit(userID, game string, bet int64) {
+	now := time.Now()
+	b.cooldownMu.Lock()
+	if b.kudRecent == nil {
+		b.kudRecent = make(map[string][]time.Time)
+	}
+	recent := b.kudRecent[userID]
+	for len(recent) > 0 && now.Sub(recent[0]) > kudBurstWindow {
+		recent = recent[1:]
+	}
+	recent = append(recent, now)
+	b.kudRecent[userID] = recent
+	slow := kudSlowdown(bet, len(recent))
+	b.cooldownMu.Unlock()
+	scale := func(d time.Duration) time.Duration { return time.Duration(float64(d) * slow) }
+	b.setCooldown("kud", userID, scale(b.kudCooldownFor(userID, kudBlanketCooldown)))
+	b.setCooldown(game, userID, scale(b.kudCooldownFor(userID, kudGameCooldowns[game])))
 }
 
 func (b *Bot) kudPanel(s *bot.Client, m *discord.Message, title, body string) {
@@ -231,4 +260,22 @@ func (b *Bot) handleKudShopComponent(s *bot.Client, i *events.ComponentInteracti
 		}
 	}
 	return true
+}
+
+// drainKudHourly trims active wallets above db.KudDrainFloor once an hour.
+func (b *Bot) drainKudHourly() {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-b.lifecycle.Done():
+			return
+		case <-ticker.C:
+			if total, err := b.DB.DrainKud(); err != nil {
+				b.Logger.Warn("Kud drain failed", zap.Error(err))
+			} else if total > 0 {
+				b.Logger.Info("Kud drain", zap.Int64("removed", total))
+			}
+		}
+	}
 }

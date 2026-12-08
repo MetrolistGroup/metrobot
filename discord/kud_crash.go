@@ -211,7 +211,7 @@ func (b *Bot) playCrashAction(g *kudGame, action, userID, name string, now time.
 		if err := b.DB.HoldKud(g.escrowID(userID), g.kind, userID, g.bet); err != nil {
 			return fmt.Errorf("couldn't reserve %s. Check `>>kud`", kudMoney(g.bet))
 		}
-		b.armKudRateLimit(userID, g.kind)
+		b.armKudRateLimit(userID, g.kind, g.bet)
 		c.players[userID] = &crashPlayer{}
 		g.entrants = append(g.entrants, kudEntrant{userID: userID, name: name})
 	case "cash":

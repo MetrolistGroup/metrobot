@@ -69,6 +69,7 @@ type Bot struct {
 	crashInputs          []*crashInput
 	cooldownMu           sync.Mutex
 	cooldowns            map[string]time.Time
+	kudRecent            map[string][]time.Time // Stake times in the last kudBurstWindow, for burst slowdowns.
 	reminderMu           sync.Mutex
 	reminderTimers       map[int64]*time.Timer
 	wolframKey           atomic.Uint64
@@ -191,6 +192,7 @@ func (b *Bot) Start() error {
 		if err := b.DB.RecoverKud(); err != nil {
 			return fmt.Errorf("recovering Kud escrow: %w", err)
 		}
+		go b.drainKudHourly()
 	}
 	ctx, cancel := context.WithTimeout(b.lifecycle, 30*time.Second)
 	defer cancel()

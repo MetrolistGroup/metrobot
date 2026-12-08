@@ -160,6 +160,7 @@ func (d *DB) migrate() error {
 			wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0,
 			wagered INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0
 		)`,
+		`CREATE TABLE IF NOT EXISTS kud_drain_seen (user_id TEXT PRIMARY KEY, played INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS kud_loans (
 			borrower TEXT PRIMARY KEY, lender TEXT NOT NULL,
 			principal INTEGER NOT NULL CHECK(principal > 0),

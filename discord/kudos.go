@@ -234,17 +234,20 @@ var slotSymbols = []struct {
 	{"🐍", 0.9}, {"🍬", 0.925}, {"💎", 0.95}, {"🔰", 0.975}, {"⚜", 1.0},
 }
 
+// slotsScale trims Sigma's 170% RTP to about 97%, matching the other Kud games.
+const slotsScale = 0.57
+
 // slotWinnings returns the winnings (stake already spent) for the deciding middle row.
 func slotWinnings(row [3]int, bet int64) int64 {
 	three := float64(len(slotSymbols) * len(slotSymbols))
 	two := float64(len(slotSymbols) / 2)
 	switch a, b, c := row[0], row[1], row[2]; {
 	case a == b && b == c:
-		return int64(float64(bet) * slotSymbols[a].reward * three * 0.95)
+		return int64(float64(bet) * slotSymbols[a].reward * three * 0.95 * slotsScale)
 	case a == b || a == c:
-		return int64(float64(bet) * slotSymbols[a].reward * two * 0.9)
+		return int64(float64(bet) * slotSymbols[a].reward * two * 0.9 * slotsScale)
 	case b == c:
-		return int64(float64(bet) * slotSymbols[b].reward * two * 0.9)
+		return int64(float64(bet) * slotSymbols[b].reward * two * 0.9 * slotsScale)
 	}
 	return 0
 }
@@ -260,7 +263,7 @@ func (b *Bot) handleSlots(s *bot.Client, m *discord.Message, userID, arg string)
 	if !ok {
 		return
 	}
-	b.armKudRateLimit(userID, "slots")
+	b.armKudRateLimit(userID, "slots", bet)
 	var grid [3][3]int
 	for row := range grid {
 		for col := range grid[row] {
@@ -437,7 +440,7 @@ func (b *Bot) handleBlackjack(s *bot.Client, m *discord.Message, userID, arg str
 		delete(b.blackjackGames, userID)
 		return
 	}
-	b.armKudRateLimit(userID, "bj")
+	b.armKudRateLimit(userID, "bj", bet)
 	g := newBlackjackGame(userID, bet, rand.Perm(52))
 	g.id = "bj:" + m.ID.String()
 	b.blackjackGames[userID] = g

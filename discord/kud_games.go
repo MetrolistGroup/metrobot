@@ -38,6 +38,7 @@ type kudGame struct {
 	picks, card, streak     int
 	multiplier              float64
 	luck                    int // Rescue chance in basis points.
+	rescueRisk              float64
 	rescued                 bool
 	entrants                []kudEntrant
 	result                  string
@@ -207,7 +208,7 @@ func (b *Bot) handleKudGame(s *bot.Client, m *discord.Message, kind, args string
 			b.kudosText(s, m, "Couldn't reserve "+kudMoney(g.bet)+". Check `>>kud` and try again.")
 			return
 		}
-		b.armKudRateLimit(userID, kind)
+		b.armKudRateLimit(userID, kind, g.bet)
 	}
 	g.entrants = []kudEntrant{{userID: userID, name: discordMemberDisplayName(&discord.Member{User: m.Author, Nick: memberNick(m.Member)})}}
 	g.expires = time.Now().Add(kudIdle)
@@ -343,7 +344,10 @@ func (g *kudGame) pickMine(index int) bool {
 			g.board[cell] = true
 		}
 	}
-	if g.board[index] && !g.rescued && rand.IntN(10_000) < g.luck {
+	if g.picks > 0 {
+		g.rescueRisk += float64(g.mines) / float64(16-g.picks-g.mines)
+	}
+	if g.board[index] && !g.rescued && g.rescueRisk <= kudRescueBudget && rand.IntN(10_000) < g.luck {
 		for cell := range 16 {
 			if cell != index && !g.revealed[cell] && !g.board[cell] {
 				g.board[cell], g.board[index], g.rescued = true, false, true
@@ -495,7 +499,7 @@ func (b *Bot) playKudAction(g *kudGame, action, userID, name string) error {
 		}
 		previous, next := g.card, rand.IntN(13)+2
 		correct := (higher && next > previous) || (!higher && next < previous)
-		if next != previous && !correct && !g.rescued && rand.IntN(10_000) < g.luck {
+		if next != previous && !correct && !g.rescued && factor < 2 && rand.IntN(10_000) < g.luck {
 			if higher {
 				next = previous + 1 + rand.IntN(14-previous)
 			} else {
@@ -547,7 +551,7 @@ func (b *Bot) playKudAction(g *kudGame, action, userID, name string) error {
 		if err := b.DB.HoldKud(g.id, g.kind, userID, g.bet); err != nil {
 			return fmt.Errorf("couldn't reserve %s. Check `>>kud`", kudMoney(g.bet))
 		}
-		b.armKudRateLimit(userID, g.kind)
+		b.armKudRateLimit(userID, g.kind, g.bet)
 		g.entrants = append(g.entrants, kudEntrant{userID: userID, name: name})
 		if g.kind == "fight" {
 			winner := g.entrants[rand.IntN(2)].userID
@@ -681,3 +685,8 @@ func (b *Bot) finishPlinko(s *bot.Client, g *kudGame) {
 		b.Logger.Error("failed to publish Plinko results", zap.Error(err))
 	}
 }
+
+// kudRescueBudget caps the summed mine-to-safe odds of picks a rescue may save in one Mines
+// round. Rescues pay the full multiplier, so an uncapped rescue made long rounds profitable;
+// 0.75 keeps max luck (4%) under 100% RTP. High-Low only rescues even-or-better calls instead.
+const kudRescueBudget = 0.75

@@ -187,11 +187,14 @@ func TestPathMomentumAndRTP(t *testing.T) {
 		t.Fatalf("Path(all 1s) landed in bin %d, want %d", got, Rows/2)
 	}
 
-	// Exact distribution for 9/16 directional momentum.
+	// Exact distribution for the mixed 18/32 and 17/32 momentum.
 	var dp [Bins][2]float64
 	dp[0][0], dp[1][1] = 0.5, 0.5
-	const keep = 9.0 / 16.0
-	for range Rows - 1 {
+	for row := 1; row < Rows; row++ {
+		keep := 17.0 / 32.0
+		if row <= 4 {
+			keep = 18.0 / 32.0
+		}
 		var next [Bins][2]float64
 		for b := 0; b < Bins; b++ {
 			for d := 0; d < 2; d++ {
@@ -212,8 +215,8 @@ func TestPathMomentumAndRTP(t *testing.T) {
 		}
 		exactEV += (dp[b][0] + dp[b][1]) * Payouts[b]
 	}
-	if exactEV < 1.0 || exactEV > 1.05 {
-		t.Fatalf("exact RTP = %.4f, want in [1.00, 1.05]", exactEV)
+	if exactEV < 0.96 || exactEV > 0.98 {
+		t.Fatalf("exact RTP = %.4f, want in [0.96, 0.98]", exactEV)
 	}
 
 	// Verify Path sampling matches the exact model.

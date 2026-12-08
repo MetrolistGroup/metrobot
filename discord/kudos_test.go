@@ -54,14 +54,13 @@ func TestSlotsReturnToPlayer(t *testing.T) {
 			}
 		}
 	}
-	// Sigma's slots are deliberately player-favored (gated by the 60s cooldown); winnings exceed stake overall.
-	if rtp := float64(paid) / float64(staked); rtp < 1.2 || rtp > 2.5 {
-		t.Fatalf("slots RTP = %.3f, expected Sigma's player-favored range", rtp)
+	if rtp := float64(paid) / float64(staked); rtp < 0.96 || rtp > 0.98 {
+		t.Fatalf("slots RTP = %.3f, want about 0.97", rtp)
 	}
-	if w := slotWinnings([3]int{0, 0, 0}, 100); w != int64(100*slotSymbols[0].reward*float64(n*n)*0.95) {
+	if w := slotWinnings([3]int{0, 0, 0}, 100); w != int64(100*slotSymbols[0].reward*float64(n*n)*0.95*slotsScale) {
 		t.Fatalf("three of a kind payout = %d", w)
 	}
-	if w := slotWinnings([3]int{5, 5, 1}, 100); w != int64(100*slotSymbols[5].reward*float64(n/2)*0.9) {
+	if w := slotWinnings([3]int{5, 5, 1}, 100); w != int64(100*slotSymbols[5].reward*float64(n/2)*0.9*slotsScale) {
 		t.Fatalf("pair payout = %d", w)
 	}
 	if w := slotWinnings([3]int{0, 1, 2}, 100); w != 0 {
