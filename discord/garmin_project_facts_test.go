@@ -10,6 +10,50 @@ import (
 	"github.com/MetrolistGroup/metrobot/cmd"
 )
 
+func TestGarminProjectAttributionOverridesStaleClaims(t *testing.T) {
+	const stale = "Nyx doesn't work on Metrolist. Nyx only maintains Metrobot."
+	for _, mode := range []string{"chat", "general", "custom prompt"} {
+		t.Run(mode, func(t *testing.T) {
+			b := garminDiscoveryTestBot(t)
+			if err := b.garminMemory.Replace(stale); err != nil {
+				t.Fatal(err)
+			}
+			m := garminHistoryTestMessage()
+			if mode == "general" {
+				m.ChannelID = snowflakeID(garminGeneralID)
+			}
+			if mode == "custom prompt" {
+				if err := b.DB.SetGarminSystemPrompt("You are Metrobot. " + stale); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const question = "does Nyx work on Metrolist?"
+			m.Content = "garmin, are you sure?"
+			calls := 0
+			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
+				calls++
+				_, reference, ok := strings.Cut(request.SystemPrompt, "Verified project reference:")
+				if !ok || !strings.Contains(reference, "Nyx also develops and maintains Metrolist") || !strings.Contains(reference, "Creator credits are not an exhaustive maintainer list") {
+					t.Fatal("request lost verified contributor facts or inferred exclusive ownership from creator credits")
+				}
+				if !strings.Contains(request.Context, stale) {
+					t.Fatal("fixture did not include contradictory shared memory")
+				}
+				return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", Content: "yes, Nyx develops Metrolist and co-created Metrobot with Lamp."}}, nil
+			})
+			messages := []cmd.GarminAIMessage{
+				{Role: "user", Content: question},
+				{Role: "assistant", Content: stale},
+				{Role: "user", Content: "are you sure?"},
+			}
+			result, err := b.runGarminAI(context.Background(), nil, m, messages)
+			if err != nil || result == nil || result.Silent || calls != 1 {
+				t.Fatalf("contributor correction request failed: result=%+v calls=%d err=%v", result, calls, err)
+			}
+		})
+	}
+}
+
 func TestCasualChatCanCorrectLoginClaimAndRetrieveGuides(t *testing.T) {
 	for _, prompt := range []string{
 		"explain login to him and how to get yt music playlists onto metrolist",

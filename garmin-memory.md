@@ -1,6 +1,6 @@
 # Metrobot memory
 
-Metrobot is Metrolist's open-source Go Discord/Telegram bot, created by Nyx and Lamp. Mostafa Alagamy created Metrolist.
+Metrobot is Metrolist's open-source Go Discord/Telegram bot, created by Nyx and Lamp. Mostafa Alagamy originally created Metrolist. Nyx also develops and maintains Metrolist, including its KMP rewrite. These credits do not exclude other contributors.
 
 Metrolist v14 is the public KMP rewrite, released as v14.0.0 on 14 November 2026. One app, one public GPL-3.0 repository: https://github.com/MetrolistGroup/Metrolist. No donor, tester or source-access gate remains. Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux are supported. Android's universal `Metrolist.apk` includes Google Cast and updates 13.x in place with `com.metrolist.music`; back up first. Use the project reference and notes for packages, current tools for versions and fixes.
 

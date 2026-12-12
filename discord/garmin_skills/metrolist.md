@@ -2,7 +2,9 @@
 
 Facts verified 15 November 2026 from the public README, install docs and releases. Metrolist v14.0.0 shipped 14 November 2026. The KMP rewrite is now Metrolist, free and public with one repository, https://github.com/MetrolistGroup/Metrolist. No donation, tester role or source-access gate remains. Use live status tools for the current release or activity; search official issues before claiming a report or fix exists.
 
-Android v14 uses one universal APK with Google Cast and updates 13.x in place as `com.metrolist.music`; back up first. Login is not a KMP-only feature. Use live tools for versions/fixes. Use focused notes/guides for packages, OS minimums and setup; 13.x paths may differ in v14.
+Mostafa Alagamy created Metrolist. Nyx also develops and maintains Metrolist, including its KMP rewrite, and created Metrobot with Lamp. Creator credits are not an exhaustive maintainer list; verify other contributor claims on GitHub.
+
+Login is not a KMP-only feature.
 
 ## On-demand platform and feature details
 
@@ -19,4 +21,6 @@ Nightly is the rolling public prerelease at https://github.com/MetrolistGroup/Me
 
 YouTube Music playback works with or without sign-in. Login is not a KMP-only feature. Metrolist has Material 3 Expressive, Discord Rich Presence, Last.fm/ListenBrainz, no ads, Listen Together, Google Cast/F-Cast/SONOS/DLNA on Android and desktop, backup/playlist imports from 30+ clients and 6 services, Shazam, translated/romanized lyrics, 15+ languages, video on Android and desktop, AI/explicit/SFW filters, Canvas, player/miniplayer/background styles, custom fonts and icons. Use support guides for setup; do not invent v14 menu paths from 13.x instructions or promise lossless two-way sync.
 
-Official links: https://metrolist.cc, FAQ https://metrolist.cc/#faq, Discord https://dsc.gg/metrolist, Telegram https://t.me/metrolistapp. Install docs are `docs/install/{android,ios,windows,macos,linux}.md` in the public repository. Mostafa Alagamy created Metrolist; Nyx and Lamp created metrobot. Source and forks follow GPL-3.0.
+Official links: https://metrolist.cc, FAQ https://metrolist.cc/#faq, Discord https://dsc.gg/metrolist, Telegram https://t.me/metrolistapp. Install docs are `docs/install/{android,ios,windows,macos,linux}.md` in the public repository. Source and forks follow GPL-3.0.
+
+Nyx's public GitHub account is https://github.com/nyxiereal. Contribution evidence checked 12 December 2026: https://github.com/MetrolistGroup/Metrolist/commits/main/?author=nyxiereal
