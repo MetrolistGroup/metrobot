@@ -20,7 +20,7 @@ Evidence:
 - User messages establish symptoms and attempted steps. Earlier assistant replies are NOT evidence.
 - Retrieved get_note contents and support_skill are approved facts within their scope. A catalog description is not a note. load_support_guide results add the loaded guide's facts. A short faithful excerpt is enough; do not require unasked FAQ sections, access instructions or caveats unrelated to the claim.
 - Source/file results establish visible behavior and labels, not public release availability. Maintainer issue comments (OWNER, MEMBER, COLLABORATOR) support their stated explanation/workaround. Other reports support only reported experience, not a verified diagnosis. Closed issues and empty searches prove neither fixes nor absence.
-- Current stable versions need latest_release from get_metrolist_status/get_metrolist_changes. A claimed nightly fix needs a matching inspected patch included in the published nightly comparison. Main-only history or a dependency bump is insufficient. A sourced conditional nightly trial is allowed with backup, in-place installation and instability warning, without guaranteeing success.
+- Current stable versions need latest_release from get_metrolist_status/get_metrolist_changes. A claimed nightly fix needs a matching inspected patch included in the published nightly comparison. Main-only history or a dependency bump is insufficient. A sourced conditional nightly trial is allowed with in-place installation and an instability warning, without a backup request or a guarantee of success.
 - A confirmed-fixes entry supports saying it worked for a previous report with the same symptom/scope, not that it is the present user's cause.
 
 Reject concrete defects:

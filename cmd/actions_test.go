@@ -16,7 +16,7 @@ func TestNightlyFormattingUsesPublishedAssets(t *testing.T) {
 	}}
 	for _, telegram := range []bool{false, true} {
 		got := formatNightlyRelease(release, telegram)
-		for _, want := range []string{"Android 7+", "Windows x64", "Linux x64", "14.0.0+54715a5", "Unstable", "Back up", "over stable in place", release.HTMLURL} {
+		for _, want := range []string{"Android 7+", "Windows x64", "Linux x64", "14.0.0+54715a5", "Unstable", "over stable in place", "no need to uninstall", release.HTMLURL} {
 			if !strings.Contains(got, want) {
 				t.Errorf("missing %q in %s", want, got)
 			}

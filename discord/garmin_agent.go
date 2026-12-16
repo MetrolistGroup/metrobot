@@ -670,7 +670,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 				}
 			}
 			if appSupport && toolCall.Function.Name == "get_metrolist_commit" && !failed {
-				conversation = append(conversation, cmd.GarminAIMessage{Role: "system", Content: "This patch is code-history evidence, not a diagnosis of this person. If the same commit appears in a verified published-nightly comparison and matches the reported symptom, offer a conditional trial: If you are on Metrolist stable with a published nightly asset, back up your library/settings and try the current linked nightly; it includes the verified change, and it is in development and may be unstable. Describe the change, not a definite or likely cause of their problem. Use the actual returned release/asset URL. Do not claim all nightlies after a date contain it. Otherwise ask the most useful missing detail."})
+				conversation = append(conversation, cmd.GarminAIMessage{Role: "system", Content: "This patch is code-history evidence, not a diagnosis of this person. If the same commit appears in a verified published-nightly comparison and matches the reported symptom, offer a conditional trial: If you are on Metrolist stable with a published nightly asset, try the current linked nightly, installed over stable; it includes the verified change, and it is in development and may be unstable. Describe the change, not a definite or likely cause of their problem. Use the actual returned release/asset URL. Do not claim all nightlies after a date contain it. Otherwise ask the most useful missing detail."})
 			}
 			if toolCall.Function.Name == "search_web" {
 				discordContext += garminWebSearchResultInstruction(garminUserText(messages))

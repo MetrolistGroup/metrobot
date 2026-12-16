@@ -26,10 +26,10 @@ func formatNightlyRelease(release *gh.ReleaseInfo, isTelegram bool) string {
 	}
 	var sb strings.Builder
 	if isTelegram {
-		sb.WriteString("<b>Metrolist nightly</b>\nUnstable development build. Back up first; installs over stable in place.\n")
+		sb.WriteString("<b>Metrolist nightly</b>\nUnstable test version. Installs over stable in place, no need to uninstall.\n")
 		fmt.Fprintf(&sb, "<a href=\"%s\">Nightly prerelease</a>\n", html.EscapeString(release.HTMLURL))
 	} else {
-		sb.WriteString("**Metrolist nightly**\nUnstable development build. Back up first; installs over stable in place.\n")
+		sb.WriteString("**Metrolist nightly**\nUnstable test version. Installs over stable in place, no need to uninstall.\n")
 		fmt.Fprintf(&sb, "Nightly prerelease: <%s>\n", release.HTMLURL)
 	}
 	count := 0

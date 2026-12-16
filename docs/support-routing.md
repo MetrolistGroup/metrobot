@@ -48,7 +48,7 @@ GitHub tools read only public data from `MetrolistGroup/Metrolist`:
 - `search_metrolist_code` requires `github_token`. `get_metrolist_file` returns numbered lines around up to 4 matches.
 - `get_metrolist_status` returns repo status, latest release, and 5 tip commits.
 - `get_metrolist_changes` compares the latest stable release against `main` or `nightly`, scanning up to 300 commits and returning up to 10 matches within a 10 KiB payload and 2 MiB HTTP limit. When histories lack a common ancestor, it falls back to commits after the stable release timestamp. `nightly` checks resolve the tag SHA and require an uploaded APK.
-- `get_metrolist_commit` inspects one 40-character SHA and up to 5 file patches. A matching patch confirmed inside a `nightly` comparison supports an in-place trial with a backup and instability warning, never a guarantee.
+- `get_metrolist_commit` inspects one 40-character SHA and up to 5 file patches. A matching patch confirmed inside a `nightly` comparison supports an in-place trial with an instability warning, never a backup request or a guarantee.
 
 ## Replies, embeds, and layouts
 

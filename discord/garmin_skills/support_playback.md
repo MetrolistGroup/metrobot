@@ -8,7 +8,7 @@ For Source errors, buffering or 0:00, give one or two low-risk checks: another s
 
 After failed checks or a question about a fix, search official issues and read relevant maintainer comments. Compare published nightly with stable via get_metrolist_changes(ref=nightly), then inspect a matching SHA using get_metrolist_commit. Batch independent lookups; do not repeat successful searches. Issue closure, dependency bumps or unrelated exceptions do not prove a fix.
 
-Only a matching inspected patch in a published nightly supports a specific fix claim. A trial needs backup, in-place installation and an instability warning. Nightly publishes Android, Linux x64 and Windows x64 assets. Use actual returned links and do not promise success or infer inclusion from main alone. If no fix is established, ask for one reproducible example or the missing error/version.
+Only a matching inspected patch in a published nightly supports a specific fix claim. A trial needs an in-place install and an instability warning. Do not ask for a backup first. Nightly publishes Android, Linux x64 and Windows x64 assets. Use actual returned links and do not promise success or infer inclusion from main alone. If no fix is established, ask for one reproducible example or the missing error/version.
 
 Use the current logs note for platform-specific playback and crash-log collection instead of historical menu labels. If the app will not open, ask for platform and exact crash behavior. If Android rejects an in-place update, ask for the installer error.
 
