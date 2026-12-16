@@ -104,6 +104,13 @@ func (b *Bot) sendGarminReply(s *bot.Client, m *discord.Message, content string)
 	if len(message.Files) > 0 {
 		message.Files[0].Name = "reply.md"
 	}
+	// AI replies never show link previews. The suppress flag would also hide an
+	// embed the AI asked for, so those replies get wrapped links instead.
+	if len(embeds) == 0 {
+		message.Flags |= discord.MessageFlagSuppressEmbeds
+	} else {
+		message.Content = suppressDiscordEmbeds(message.Content)
+	}
 	message.Embeds = embeds
 	message.Components = components
 	message.MessageReference = &discord.MessageReference{MessageID: snowflakePtr(m.ID.String())}

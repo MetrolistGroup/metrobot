@@ -95,6 +95,10 @@ func TestHandleGarminAIEmbedReply(t *testing.T) {
 			} else if len(delivered.Embeds) != 0 {
 				t.Fatalf("buttons-only reply sent an embed: %#v", delivered.Embeds)
 			}
+			// The suppress flag would hide the AI's own embed, so it is set only without one.
+			if suppressed := delivered.Flags.Has(discord.MessageFlagSuppressEmbeds); suppressed == embed.HasEmbedContent() {
+				t.Fatalf("link preview suppression = %v with embed content %v", suppressed, embed.HasEmbedContent())
+			}
 			if len(delivered.Components) != 1 {
 				t.Fatalf("action rows = %#v", delivered.Components)
 			}

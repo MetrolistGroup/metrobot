@@ -77,3 +77,17 @@ func TestSuppressDiscordEmbedsSkipsCodeFences(t *testing.T) {
 		t.Fatalf("suppressDiscordEmbeds() = %q, want %q", got, want)
 	}
 }
+
+func TestSuppressDiscordEmbedsMarkdownLinksAndPunctuation(t *testing.T) {
+	for input, want := range map[string]string{
+		"see [the site](https://metrolist.cc).":               "see [the site](<https://metrolist.cc>).",
+		"(https://example.com/a_(b))":                         "(<https://example.com/a_(b)>)",
+		"get it at https://metrolist.cc, then open it":        "get it at <https://metrolist.cc>, then open it",
+		"**https://metrolist.cc**":                            "**<https://metrolist.cc>**",
+		"run `curl https://example.com/x` then https://a.b/c": "run `curl https://example.com/x` then <https://a.b/c>",
+	} {
+		if got := suppressDiscordEmbeds(input); got != want {
+			t.Errorf("suppressDiscordEmbeds(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

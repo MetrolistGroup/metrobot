@@ -221,12 +221,14 @@ func suppressDiscordEmbedsLine(line string) string {
 	last := 0
 
 	for _, match := range matches {
-		start, end := match[0], match[1]
+		start, end := match[0], trimDiscordURLEnd(line[match[0]:match[1]])+match[0]
 		out.WriteString(line[last:start])
 
 		url := line[start:end]
 		alreadyWrapped := start > 0 && end < len(line) && line[start-1] == '<' && line[end] == '>'
-		if alreadyWrapped {
+		// Inline code shows <> literally, and Discord never previews links there.
+		inInlineCode := strings.Count(line[:start], "`")%2 == 1
+		if alreadyWrapped || inInlineCode {
 			out.WriteString(url)
 		} else {
 			out.WriteString("<")
@@ -239,4 +241,24 @@ func suppressDiscordEmbedsLine(line string) string {
 
 	out.WriteString(line[last:])
 	return out.String()
+}
+
+// trimDiscordURLEnd drops Markdown and sentence punctuation the URL pattern swallows,
+// such as the ")" closing "[text](url)" or a trailing period, and returns the URL length.
+func trimDiscordURLEnd(url string) int {
+	end := len(url)
+	for end > 0 {
+		switch url[end-1] {
+		case '.', ',', ';', ':', '!', '?', '*', '_', '~', '`', '\'', '"':
+			end--
+			continue
+		case ')':
+			if strings.Count(url[:end], ")") > strings.Count(url[:end], "(") {
+				end--
+				continue
+			}
+		}
+		break
+	}
+	return end
 }
