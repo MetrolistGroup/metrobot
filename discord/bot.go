@@ -635,6 +635,9 @@ func (b *Bot) registerCommands() error {
 	}, discord.SlashCommandCreate{
 		Name:        "refreshstarboard",
 		Description: "Refresh all starboard entries by rechecking star counts (Manage Server)",
+	}, discord.SlashCommandCreate{
+		Name:        "klbsetup",
+		Description: "Initialize the confirmed kill leaderboard (Manage Server)",
 	},
 	}
 

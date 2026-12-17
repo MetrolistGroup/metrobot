@@ -57,6 +57,7 @@ func (b *Bot) installListeners() {
 		},
 		OnMessageCreate: func(e *events.MessageCreate) {
 			b.rememberMessageForLogs(s, &e.Message)
+			go b.trackKillConfirmation(s, &e.Message)
 			go b.onMessageCreate(s, &e.Message)
 		},
 		OnGuildMemberJoin: func(e *events.GuildMemberJoin) { go b.onGuildMemberAdd(s, e) },

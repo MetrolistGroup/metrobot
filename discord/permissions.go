@@ -36,6 +36,7 @@ var discordActionPermissions = map[string]discord.Permissions{
 	"notes":            discord.PermissionManageGuild,
 	"memory":           discord.PermissionManageGuild,
 	"refreshstarboard": discord.PermissionManageGuild,
+	"klbsetup":         discord.PermissionManageGuild,
 }
 
 // errDiscordPermission carries a reason that is safe to show the caller.

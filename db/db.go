@@ -173,6 +173,23 @@ func (d *DB) migrate() error {
 		`CREATE TABLE IF NOT EXISTS cookies (
 			user_id TEXT PRIMARY KEY, received INTEGER NOT NULL DEFAULT 0, last_given INTEGER NOT NULL DEFAULT 0
 		)`,
+		`CREATE TABLE IF NOT EXISTS kill_leaderboard_setup (
+			guild_id     TEXT PRIMARY KEY,
+			status       TEXT NOT NULL CHECK (status IN ('scanning', 'ready')),
+			started_at   INTEGER NOT NULL,
+			completed_at INTEGER
+		)`,
+		`CREATE TABLE IF NOT EXISTS kill_leaderboard_events (
+			guild_id               TEXT NOT NULL,
+			source_message_id      TEXT NOT NULL,
+			confirmation_message_id TEXT NOT NULL,
+			user_id                TEXT NOT NULL,
+			created_at             INTEGER NOT NULL,
+			PRIMARY KEY (guild_id, source_message_id),
+			UNIQUE (guild_id, confirmation_message_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS kill_leaderboard_events_rank
+			ON kill_leaderboard_events (guild_id, user_id)`,
 		`DROP TABLE IF EXISTS garmin_memory_consent`,
 		`DROP TABLE IF EXISTS garmin_user_memory`,
 	}
