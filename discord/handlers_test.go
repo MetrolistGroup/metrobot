@@ -191,6 +191,11 @@ func TestNewDonorGetsPingingWelcomeNote(t *testing.T) {
 }
 
 func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "kill.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
 	var requests []string
 	var timeouts []time.Duration
 	// 49 has Moderate Members; the former moderator and cool-people roles carry no native permission.
@@ -261,7 +266,7 @@ func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
 	session.Caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: snowflakeID("100000000000000002")}})
 	session.Caches.AddChannel(testChannel(t, map[string]any{"id": "100000000000000005", "guild_id": "100000000000000012"}))
 
-	bot := &Bot{Config: testConfig(config.Config{DiscordGuildID: "100000000000000012"}), Logger: zap.NewNop()}
+	bot := &Bot{DB: database, Config: testConfig(config.Config{DiscordGuildID: "100000000000000012"}), Logger: zap.NewNop()}
 	message := func(author string, reply bool, french bool) *discord.Message {
 		content := "ok garmin kill"
 		if french {
@@ -321,8 +326,12 @@ func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
 	if len(requests) != 6 {
 		t.Fatalf("French staff reply made %d total requests, want 6: %v", len(requests), requests)
 	}
-	if remaining := timeouts[0]; remaining < 25*time.Second || remaining > 35*time.Second {
+	if remaining := timeouts[1]; remaining < 25*time.Second || remaining > 35*time.Second {
 		t.Errorf("staff timeout duration = %s, want about 30s", remaining)
+	}
+	entries, err := database.KillLeaderboard(10)
+	if err != nil || !slices.Equal(entries, []db.KillEntry{{UserID: "100000000000000049", Kills: 2, Targets: 1, Points: 3}}) {
+		t.Fatalf("expected only the two authorized kills, got %+v, err = %v", entries, err)
 	}
 }
 

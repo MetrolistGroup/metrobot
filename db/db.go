@@ -78,6 +78,8 @@ func (d *DB) migrate() error {
 			reason         TEXT,
 			timestamp      INTEGER NOT NULL
 		)`,
+		`CREATE INDEX IF NOT EXISTS discord_kills ON mod_actions(moderator_id, target_id)
+			WHERE platform = 'discord' AND action = 'kill'`,
 		`CREATE TABLE IF NOT EXISTS cases (
 			id             INTEGER PRIMARY KEY AUTOINCREMENT,
 			case_number    INTEGER NOT NULL UNIQUE,
@@ -443,6 +445,36 @@ func (d *DB) LogModAction(platform, moderatorID, targetID, action, reason string
 		platform, moderatorID, targetID, action, reason, time.Now().Unix(),
 	)
 	return err
+}
+
+type KillEntry struct {
+	UserID  string
+	Kills   int
+	Targets int
+	Points  int
+}
+
+func (d *DB) KillLeaderboard(limit int) ([]KillEntry, error) {
+	rows, err := d.conn.Query(`SELECT moderator_id, COUNT(*), COUNT(DISTINCT target_id) AS targets,
+			COUNT(*) + COUNT(DISTINCT target_id) AS points
+		FROM mod_actions
+		WHERE platform = 'discord' AND action = 'kill'
+		GROUP BY moderator_id
+		ORDER BY points DESC, targets DESC, moderator_id
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var entries []KillEntry
+	for rows.Next() {
+		var entry KillEntry
+		if err := rows.Scan(&entry.UserID, &entry.Kills, &entry.Targets, &entry.Points); err != nil {
+			return nil, err
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
 }
 
 // --- Cases ---

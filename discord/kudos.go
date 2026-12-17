@@ -58,6 +58,8 @@ func (b *Bot) handleSigmaCommand(s *bot.Client, m *discord.Message, content stri
 		b.handleKudosLeaderboard(s, m, userID)
 	case "dlb":
 		b.handleDebtLeaderboard(s, m)
+	case "klb", "killlb":
+		b.handleKillLeaderboard(s, m)
 	case "starlb", "stars":
 		b.handleStarLeaderboard(s, m)
 	case "slots":
@@ -173,6 +175,25 @@ func (b *Bot) handleDebtLeaderboard(s *bot.Client, m *discord.Message) {
 	for index, entry := range entries {
 		fmt.Fprintf(&out, "%d. <@%s> · %s owed\n", index+1, entry.UserID, kudMoney(entry.Debt))
 	}
+	b.kudosText(s, m, out.String())
+}
+
+func (b *Bot) handleKillLeaderboard(s *bot.Client, m *discord.Message) {
+	entries, err := b.DB.KillLeaderboard(10)
+	if err != nil {
+		b.Logger.Error("failed to load kill leaderboard", zap.Error(err))
+		b.kudosText(s, m, "Couldn't load the kill leaderboard. Try again in a bit.")
+		return
+	}
+	var out strings.Builder
+	out.WriteString("**Garmin kill leaderboard**\n")
+	if len(entries) == 0 {
+		out.WriteString("No kills recorded yet.\n")
+	}
+	for index, entry := range entries {
+		fmt.Fprintf(&out, "%d. <@%s> · **%d pts** · Kills %d · Targets %d\n", index+1, entry.UserID, entry.Points, entry.Kills, entry.Targets)
+	}
+	out.WriteString("-# 1 point per kill, plus 1 for each distinct target you've killed.")
 	b.kudosText(s, m, out.String())
 }
 

@@ -8,6 +8,35 @@ import (
 	"github.com/MetrolistGroup/metrobot/db"
 )
 
+func TestKillLeaderboardReply(t *testing.T) {
+	const title = "**Garmin kill leaderboard**\n"
+	const rule = "-# 1 point per kill, plus 1 for each distinct target you've killed."
+	const ranked = title + "1. <@2> · **3 pts** · Kills 2 · Targets 1\n" + rule
+	b, client, delivery := kudTestBot(t)
+	check := func(command, want string) {
+		t.Helper()
+		message := kudTestMessage(30)
+		message.Content = command
+		b.onMessageCreate(client, message)
+		delivery.mu.Lock()
+		defer delivery.mu.Unlock()
+		if len(delivery.payloads) != 1 || delivery.payloads[0]["content"] != want {
+			t.Fatalf("%q replies = %#v, want %q", command, delivery.payloads, want)
+		}
+		delivery.payloads = nil
+	}
+	check(">>klb", title+"No kills recorded yet.\n"+rule)
+	for range 2 {
+		if err := b.DB.LogModAction("discord", "2", "3", "kill", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("look {{>>KLB}}", ranked)
+	check("OK Garmin kill leaderboard", ranked)
+	b.DB.Close()
+	check(">>killlb", "Couldn't load the kill leaderboard. Try again in a bit.")
+}
+
 func TestDebtLeaderboardReply(t *testing.T) {
 	ranked := fmt.Sprintf("**Debt leaderboard**\n1. <@3> · %s owed\n2. <@1> · %s owed\n", kudMoney(300), kudMoney(200))
 	for _, test := range []struct {
