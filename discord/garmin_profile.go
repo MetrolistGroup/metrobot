@@ -65,6 +65,15 @@ func garminDiscordContext(b *Bot, s *bot.Client, m *discord.Message, messages []
 	if timestamps := garminAIConversationTimestamps(messages); len(timestamps) > 0 {
 		context["tracked_message_timestamps"] = timestamps
 	}
+	ids := make(map[int]string)
+	for index, message := range messages {
+		if id := message.DiscordMessageID; id != "" && snowflakeID(id) < m.ID && (b == nil || b.garminMessageVisible(m.ChannelID.String(), id)) {
+			ids[index] = id
+		}
+	}
+	if len(ids) > 0 {
+		context["tracked_message_ids"] = ids
+	}
 	if emojis := b.garminEmojiContext(m); len(emojis) > 0 {
 		context["message_emojis"] = emojis
 	}

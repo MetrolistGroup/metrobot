@@ -51,6 +51,7 @@ type GarminAIRequest struct {
 }
 
 type GarminAIMessage struct {
+	DiscordMessageID string    `json:"-"`
 	Timestamp        time.Time `json:"-"`
 	Reasoning        string
 	Role             string             `json:"role"`

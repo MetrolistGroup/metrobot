@@ -154,6 +154,7 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 		return
 	}
 	if isQuoteTrigger(content) {
+		b.cancelGarminAIAmbient(m)
 		go b.handleQuoteReply(s, m)
 		return
 	}

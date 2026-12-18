@@ -55,7 +55,7 @@ func TestGarminAIContinuationIncludesBoundedContext(t *testing.T) {
 	if !ok {
 		t.Fatal("garminAIContinuation() did not recognize tracked reply")
 	}
-	want := []cmd.GarminAIMessage{{Role: "user", Content: "one"}, {Role: "assistant", Content: "one answer"}, {Role: "user", Content: "two"}, {Role: "assistant", Content: "two answer"}, {Role: "user", Content: "three"}, {Role: "assistant", Content: "three answer"}, {Role: "user", Name: "discord_100000000000000056", Content: "follow up"}}
+	want := []cmd.GarminAIMessage{{Role: "user", Content: "one"}, {Role: "assistant", Content: "one answer"}, {Role: "user", Content: "two"}, {Role: "assistant", Content: "two answer"}, {Role: "user", Content: "three"}, {Role: "assistant", Content: "three answer", DiscordMessageID: "100000000000000003"}, {Role: "user", Name: "discord_100000000000000056", Content: "follow up"}}
 	if !reflect.DeepEqual(messages, want) {
 		t.Fatalf("messages = %#v, want %#v", messages, want)
 	}
@@ -110,9 +110,10 @@ func TestGarminAITriggeredConversationUsesActiveHistory(t *testing.T) {
 	message := &discord.Message{
 		GuildID: snowflakePtr("100000000000000012"), ChannelID: snowflakeID("100000000000000005"), Author: discord.User{ID: snowflakeID("100000000000000018")},
 	}
-	bot.rememberGarminAIContext("old-reply", message, history)
+	bot.rememberGarminAIContext("150", message, history)
 	got := bot.garminAITriggeredConversation(message, "you forgot")
 	want := append(history, cmd.GarminAIMessage{Role: "user", Name: "discord_100000000000000018", Content: "you forgot"})
+	want[1].DiscordMessageID = "150"
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("triggered conversation = %#v, want %#v", got, want)
 	}

@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -81,21 +82,25 @@ var (
 	quoteMarkdown          = goldmark.New(goldmark.WithExtensions(extension.Strikethrough))
 )
 
+var garminClipRequest = regexp.MustCompile(`(?i)^(?:(?:can|could|would|will) you )?(?:please )?(?:(?:clip|paperclip|quote)\b|📎)`)
+
+var quoteTrigger = regexp.MustCompile(`(?i)^(?:ogc|ok garmin video speichern|garmin (?:quote|(?:clip|paperclip|quote|📎) (?:this|that|dat)))$`)
+
 func isQuoteTrigger(content string) bool {
-	switch strings.ToLower(strings.TrimSpace(content)) {
-	case "ogc", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote", "garmin quote this":
-		return true
-	default:
-		return false
-	}
+	return quoteTrigger.MatchString(strings.TrimSpace(content))
 }
 
 func (b *Bot) handleQuoteReply(s *bot.Client, command *discord.Message) {
+	if command.ReferencedMessage == nil && command.MessageReference == nil && b.garminAI != nil &&
+		!b.isSupportChannel(command.ChannelID.String()) && garminCanReadChannelHistory(s, command) {
+		b.handleGarminAI(s, command, b.garminAITriggeredConversation(command, "clip that"))
+		return
+	}
 	target := command.ReferencedMessage
 	if target == nil && command.MessageReference != nil && snowflakeString(command.MessageReference.MessageID) != "" {
 		target, _ = s.Rest.GetMessage(command.ChannelID, value(command.MessageReference.MessageID))
 	}
-	if target == nil {
+	if target == nil || !garminAIReferenceInScope(command) {
 		sendReply(s, command.ChannelID.String(), command.ID.String(), "Reply to a message to quote it.", false, b.Logger)
 		return
 	}

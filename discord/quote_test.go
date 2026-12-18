@@ -131,7 +131,7 @@ func TestQuoteMessageCommandClipsSelectedMessage(t *testing.T) {
 }
 
 func TestQuoteTriggersAndImageOutput(t *testing.T) {
-	for _, trigger := range []string{"ogc", " OGC ", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote", "garmin quote this", " Garmin quote this "} {
+	for _, trigger := range []string{"ogc", " OGC ", "garmin clip that", "garmin clip this", "ok garmin video speichern", "garmin quote", "garmin quote this", " Garmin quote this ", "Garmin paperclip that", "garmin 📎 dat"} {
 		if !isQuoteTrigger(trigger) {
 			t.Errorf("isQuoteTrigger(%q) = false", trigger)
 		}
@@ -163,14 +163,21 @@ func TestQuoteTriggersAndImageOutput(t *testing.T) {
 
 func TestGarminQuoteAction(t *testing.T) {
 	for _, test := range []struct {
-		name, args, wantID                                                              string
-		reply, deleted, reset, ambient, expired, missing, empty, sendFailure, noHistory bool
+		name, args, wantID, clipPrompt                                                           string
+		reply, deleted, reset, ambient, expired, missing, empty, sendFailure, noHistory, clarify bool
 	}{
 		{name: "current message without a quote request", args: `{}`, wantID: "1000"},
 		{name: "replied message", args: `{}`, reply: true, wantID: "999"},
 		{name: "selected bot message", args: `{"message_id":"998"}`, wantID: "998"},
 		{name: "explicit target overrides reply", args: `{"message_id":"998"}`, reply: true, wantID: "998"},
 		{name: "active ambient conversation", args: `{}`, ambient: true, wantID: "1000"},
+		{name: "direct paperclip reply", clipPrompt: "📎 dat", reply: true, wantID: "999"},
+		{name: "follow prior paperclip reply", clipPrompt: "paperclip that", args: `{"message_id":"990"}`, wantID: "990"},
+		{name: "select specific history message", clipPrompt: "clip the one about spoilers", args: `{"message_id":"997"}`, wantID: "997"},
+		{name: "select earlier assistant turn", clipPrompt: "quote your first answer", args: `{"message_id":"901"}`, wantID: "901"},
+		{name: "missing clip target", clipPrompt: "clip that", args: `{}`, clarify: true},
+		{name: "explicit self clip", clipPrompt: "📎 dat", args: `{"message_id":"1000"}`, clarify: true},
+		{name: "invented clip target", clipPrompt: "can you clip that", args: `{"message_id":"800"}`, clarify: true},
 		{name: "invalid ID", args: `{"message_id":"bogus"}`},
 		{name: "invalid arguments", args: `{`},
 		{name: "deleted target", args: `{"message_id":"999"}`, deleted: true},
@@ -188,7 +195,16 @@ func TestGarminQuoteAction(t *testing.T) {
 			if test.reply {
 				message.MessageReference = &discord.MessageReference{MessageID: snowflakePtr("999")}
 			}
-			b := &Bot{Logger: zap.NewNop()}
+			b := lifecycleBot(nil)
+			if test.clipPrompt != "" {
+				prompt = test.clipPrompt
+				message.Content = "Garmin " + prompt
+				previous := *message
+				previous.ID = snowflakeID("900")
+				b.rememberGarminAIContext("901", &previous, []cmd.GarminAIMessage{
+					garminAIUserMessage(&previous, "a question"), {Role: "assistant", Content: "my first answer"},
+				})
+			}
 			if test.deleted {
 				b.garminDeletedMessages = map[string]time.Time{message.ChannelID.String() + "\x00999": time.Now().Add(time.Hour)}
 			}
@@ -205,9 +221,21 @@ func TestGarminQuoteAction(t *testing.T) {
 			uploaded := make(chan string, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
+				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/typing"):
+					w.WriteHeader(http.StatusNoContent)
 				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/members/"+message.Author.ID.String()):
 					w.Header().Set("Content-Type", "application/json")
 					_ = json.NewEncoder(w).Encode(map[string]any{"user": message.Author, "roles": []string{}})
+				case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/messages"):
+					if test.clipPrompt == "" || r.URL.Query().Get("before") != "1000" {
+						t.Errorf("unexpected history request: %s", r.URL)
+					}
+					history := garminHistoryTestMessages(3, "other chatter")
+					history[1]["content"] = "garmin 📎 dat"
+					history[1]["message_reference"] = map[string]string{"message_id": "990"}
+					history[2]["content"] = "no spoilers"
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(history)
 				case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/messages/"):
 					if test.missing {
 						w.WriteHeader(http.StatusNotFound)
@@ -280,8 +308,21 @@ func TestGarminQuoteAction(t *testing.T) {
 				if !garminToolAvailable(request.Tools, "quote_message") || !strings.Contains(request.Context, `"message_id":"1000"`) {
 					t.Fatal("quote action or current message ID is missing")
 				}
+				if test.clipPrompt != "" {
+					last := request.Messages[len(request.Messages)-1]
+					if len(request.Tools) != 2 || last.Role != "tool" || !strings.Contains(last.Content, `"reply_to_message_id":"990"`) || !strings.Contains(last.Content, "no spoilers") || !strings.Contains(request.Context, `"tracked_message_ids":{"0":"900","1":"901"}`) {
+						t.Fatalf("missing clip context: %s, %s", request.Context, last.Content)
+					}
+				}
 				return garminHistoryTestCall("quote_message", test.args), nil
 			})
+			if isQuoteTrigger(message.Content) && test.wantID != "" {
+				b.handleQuoteReply(session, message)
+				if (calls == 0) != test.reply || len(uploaded) != 1 || <-uploaded != test.wantID {
+					t.Fatalf("wrong clip delivery for %q, model calls = %d", message.Content, calls)
+				}
+				return
+			}
 			var result *garminAIResult
 			var err error
 			if test.expired {
@@ -294,13 +335,21 @@ func TestGarminQuoteAction(t *testing.T) {
 				if test.ambient {
 					ambientToken = 1
 				}
-				result, err = b.runGarminAIWithMode(context.Background(), session, message, []cmd.GarminAIMessage{{Role: "user", Content: prompt}}, test.ambient, ambientToken)
+				result, err = b.runGarminAIWithMode(context.Background(), session, message, b.garminAITriggeredConversation(message, prompt), test.ambient, ambientToken)
 				if calls != 1 {
 					t.Fatalf("model calls = %d, want 1", calls)
 				}
 			}
-			if test.wantID != "" {
-				if err != nil || result == nil || !result.Silent || !result.Interacted || result.ToolCalls != 1 {
+			if test.clarify {
+				if err != nil || result == nil || result.Silent || result.Interacted || !strings.Contains(result.Answer, "which message") {
+					t.Fatalf("expected clarification, got %+v err=%v", result, err)
+				}
+			} else if test.wantID != "" {
+				wantCalls := 1
+				if test.clipPrompt != "" {
+					wantCalls++
+				}
+				if err != nil || result == nil || !result.Silent || !result.Interacted || result.ToolCalls != wantCalls {
 					t.Fatalf("quote action result=%+v err=%v", result, err)
 				}
 				select {

@@ -61,6 +61,7 @@ func garminAIUserMessage(m *discord.Message, prompt string) cmd.GarminAIMessage 
 		message.Content = "what is in this image?"
 	}
 	if m != nil {
+		message.DiscordMessageID = snowflakeString(&m.ID)
 		message.Timestamp = m.CreatedAt.UTC()
 	}
 	return message

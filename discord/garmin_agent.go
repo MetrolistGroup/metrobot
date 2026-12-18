@@ -165,8 +165,13 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 		tools = garminAppSupportTools(tools)
 	}
 	prompt := strings.ToLower(garminUserText(messages))
+	clipRequest := !appSupport && garminClipRequest.MatchString(prompt)
+	if clipRequest {
+		tools = onlyGarminTools(tools, "quote_message", "read_channel_history")
+		discordContext += "\n\nFor a clip, paperclip or 📎 request, call quote_message with the exact message_id. Match the author and words in history or tracked_message_ids (zero-based conversation positions). For 'that', follow an earlier clip request's reply_to_message_id to the original message. Never clip the current request. If the target is unclear, ask which message to clip."
+	}
 	var requiredDeviceTools []string
-	if !appSupport {
+	if !appSupport && !clipRequest {
 		requiredDeviceTools = garminRequiredDeviceTools(messages)
 	}
 	deviceSourcesRequired := len(requiredDeviceTools) > 0
@@ -242,6 +247,11 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 	}
 	historyReady := historyRetrieved || (!deviceSourcesRequired && !repositoryToolRequired && !slices.ContainsFunc(tools, func(tool cmd.GarminAITool) bool { return garminPublicQueryToolName(tool.Function.Name) }))
 	var pendingHistory []cmd.GarminAIToolCall
+	if clipRequest && m.MessageReference == nil && m.ReferencedMessage == nil && garminToolAvailable(tools, "read_channel_history") {
+		pendingHistory = append(pendingHistory, cmd.GarminAIToolCall{Type: "function", Function: cmd.GarminAIFunctionCall{
+			Name: "read_channel_history", Arguments: `{"limit":15}`,
+		}})
+	}
 	if name, _ := ctx.Value(supportSelectedNoteContextKey{}).(string); appSupport && name != "" {
 		call := cmd.GarminAIToolCall{ID: "required-note-lookup", Type: "function", Function: cmd.GarminAIFunctionCall{
 			Name: "get_note", Arguments: mustJSON(map[string]string{"name": name}),
@@ -606,6 +616,10 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 				}
 			}
 			result.ToolCalls++
+			if clipRequest && toolCall.Function.Name == "quote_message" && !garminClipTargetInContext(m, conversation, toolCall.Function.Arguments) {
+				result.Answer = "which message should i clip? reply to it with `garmin clip that`."
+				return result, nil
+			}
 			visible, handled, actionErr := b.handleGarminAIMessageActionIfVisible(s, m, toolCall, ambientToken)
 			if !visible {
 				result.Silent = true

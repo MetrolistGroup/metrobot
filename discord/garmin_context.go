@@ -431,6 +431,9 @@ func (b *Bot) storeGarminAIContextLocked(messageID string, m *discord.Message, m
 		return
 	}
 	messages = boundGarminAIConversation(messages)
+	if last := len(messages) - 1; last >= 0 && messages[last].Role == "assistant" && messageID != "" {
+		messages[last].DiscordMessageID = messageID
+	}
 	for index := range messages {
 		messages[index].Reasoning = ""
 		messages[index].ReasoningContent = ""
