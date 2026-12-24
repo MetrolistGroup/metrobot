@@ -25,14 +25,7 @@ const (
 )
 
 // Device is a CPU or GPU. Slug includes its category, e.g. cpu/Core-i9-14900K.
-type Device struct {
-	Name    string                 `json:"name"`
-	Slug    string                 `json:"slug"`
-	URL     string                 `json:"url"`
-	Image   string                 `json:"image,omitempty"`
-	Summary string                 `json:"summary,omitempty"`
-	Specs   []gsmarena.SpecSection `json:"specs"`
-}
+type Device = gsmarena.Device
 
 type Client struct {
 	db         *db.DB

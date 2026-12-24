@@ -28,14 +28,7 @@ const (
 
 // Device describes a phone, CPU, GPU, laptop, or mobile SoC. Slug includes the
 // category, for example "phone/oneplus-15", and can be passed directly to Device.
-type Device struct {
-	Name    string                 `json:"name"`
-	Slug    string                 `json:"slug"`
-	URL     string                 `json:"url"`
-	Image   string                 `json:"image,omitempty"`
-	Summary string                 `json:"summary,omitempty"`
-	Specs   []gsmarena.SpecSection `json:"specs"`
-}
+type Device = gsmarena.Device
 
 type Client struct {
 	db         *db.DB

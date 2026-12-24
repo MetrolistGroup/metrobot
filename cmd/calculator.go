@@ -74,7 +74,7 @@ func normalizeMathExpression(expression string) string {
 				end++
 			}
 			baseEnd := end
-			for baseEnd < len(runes) && strings.IndexRune("0123456789", runes[baseEnd]) >= 0 {
+			for baseEnd < len(runes) && strings.ContainsRune("0123456789", runes[baseEnd]) {
 				baseEnd++
 			}
 			if baseEnd > end && baseEnd == len(runes) {

@@ -245,7 +245,7 @@ func (b *Bot) logReaction(s *bot.Client, title string, reaction *events.GenericR
 		custom := discord.Emoji{ID: *reaction.Emoji.ID, Name: emoji, Animated: reaction.Emoji.Animated}
 		emoji = custom.Mention() + fmt.Sprintf(" (`%s:%s`)", emoji, reaction.Emoji.ID)
 	}
-	body := fmt.Sprintf("**User:** <@%s> (`%s`)\n**Emoji:** %s\n**Channel:** <#%s>\n**Message:** %s", reaction.UserID, reaction.UserID, emoji, reaction.ChannelID, messageURL(snowflakeString(reaction.GuildID), reaction.ChannelID.String(), reaction.MessageID.String()))
+	body := fmt.Sprintf("**User:** <@%s> (`%s`)\n**Emoji:** %s\n**Channel:** <#%s>\n**Message:** %s", reaction.UserID, reaction.UserID, emoji, reaction.ChannelID, discordMessageURL(snowflakeString(reaction.GuildID), reaction.ChannelID.String(), reaction.MessageID.String()))
 	b.sendEventLog(s, b.discordSettings().Logging.ReactionChannelID, title, body, "reaction.txt")
 }
 
@@ -754,10 +754,6 @@ func sameTime(a, b *time.Time) bool {
 
 func discordTimestamp(timestamp time.Time) string {
 	return fmt.Sprintf("<t:%d:F> (<t:%d:R>)", timestamp.Unix(), timestamp.Unix())
-}
-
-func messageURL(guildID, channelID, messageID string) string {
-	return fmt.Sprintf("https://discord.com/channels/%s/%s/%s", guildID, channelID, messageID)
 }
 
 func auditValue(value interface{}) string {

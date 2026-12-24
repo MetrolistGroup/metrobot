@@ -32,6 +32,10 @@ func Open(path string) (*DB, error) {
 		conn.Close()
 		return nil, fmt.Errorf("running migrations: %w", err)
 	}
+	if err := d.pruneLookupCache(); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("pruning lookup cache: %w", err)
+	}
 
 	return d, nil
 }
@@ -233,23 +237,39 @@ func queryAll[T any](d *DB, scan func(scanner) (T, error), query string, args ..
 	return items, rows.Err()
 }
 
-// --- GSMArena cache ---
+// --- Lookup cache, shared by the spec sites, Wolfram|Alpha and currency rates ---
+
+// lookupCacheMaxAge is the longest TTL any caller uses.
+const lookupCacheMaxAge = 7 * 24 * time.Hour
+
+// pruneLookupCache drops rows nobody asked for again; reads only remove the key they hit.
+func (d *DB) pruneLookupCache() error {
+	_, err := d.conn.Exec("DELETE FROM gsmarena_cache WHERE fetched_at < ?", time.Now().Add(-lookupCacheMaxAge).Unix())
+	return err
+}
 
 func (d *DB) GetGSMArenaCache(key string, ttl time.Duration) ([]byte, bool, error) {
+	body, _, found, err := d.GetGSMArenaCacheEntry(key, ttl)
+	return body, found, err
+}
+
+// GetGSMArenaCacheEntry also returns when the body was stored.
+func (d *DB) GetGSMArenaCacheEntry(key string, ttl time.Duration) ([]byte, time.Time, bool, error) {
 	var body []byte
-	var fetchedAt int64
-	err := d.conn.QueryRow("SELECT body, fetched_at FROM gsmarena_cache WHERE cache_key = ?", key).Scan(&body, &fetchedAt)
+	var stored int64
+	err := d.conn.QueryRow("SELECT body, fetched_at FROM gsmarena_cache WHERE cache_key = ?", key).Scan(&body, &stored)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
+		return nil, time.Time{}, false, nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, time.Time{}, false, err
 	}
-	if time.Since(time.Unix(fetchedAt, 0)) >= ttl {
+	fetchedAt := time.Unix(stored, 0)
+	if time.Since(fetchedAt) >= ttl {
 		_, _ = d.conn.Exec("DELETE FROM gsmarena_cache WHERE cache_key = ?", key)
-		return nil, false, nil
+		return nil, time.Time{}, false, nil
 	}
-	return body, true, nil
+	return body, fetchedAt, true, nil
 }
 
 func (d *DB) SetGSMArenaCache(key string, body []byte) error {

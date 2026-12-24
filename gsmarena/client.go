@@ -57,6 +57,17 @@ type SpecItem struct {
 	Values []string `json:"values"`
 }
 
+// Device is a product from one of the other spec sites. Slug includes the
+// category, for example "phone/oneplus-15" or "cpu/Core-i9-14900K".
+type Device struct {
+	Name    string        `json:"name"`
+	Slug    string        `json:"slug"`
+	URL     string        `json:"url"`
+	Image   string        `json:"image,omitempty"`
+	Summary string        `json:"summary,omitempty"`
+	Specs   []SpecSection `json:"specs"`
+}
+
 func New(database *db.DB) *Client {
 	client := newClient(database, baseURL, nil)
 	client.proxies = newProxyPool(bundledProxies)
@@ -202,10 +213,12 @@ func (c *Client) loadIndex(ctx context.Context) (quickSearchIndex, error) {
 		return *c.index, nil
 	}
 	if c.db != nil {
-		if cached, found, err := c.db.GetGSMArenaCache("index", indexCacheTTL); err == nil && found {
+		if cached, fetchedAt, found, err := c.db.GetGSMArenaCacheEntry("index", indexCacheTTL); err == nil && found {
 			var index quickSearchIndex
 			if json.Unmarshal(cached, &index) == nil && len(index.Records) > 0 && len(index.Brands) > 0 {
-				// Do not restart a persisted entry's TTL in memory.
+				index.prepare()
+				// Keep the original fetch time so a restart does not extend the TTL.
+				c.index, c.indexAt = &index, fetchedAt
 				return index, nil
 			}
 		}
@@ -231,6 +244,7 @@ func (c *Client) loadIndex(ctx context.Context) (quickSearchIndex, error) {
 		encoded, _ := json.Marshal(index)
 		_ = c.db.SetGSMArenaCache("index", encoded)
 	}
+	index.prepare()
 	c.index, c.indexAt = &index, time.Now()
 	return index, nil
 }
@@ -282,6 +296,25 @@ type quickSearchRecord struct {
 	Aliases []string `json:"aliases,omitempty"`
 	Image   string   `json:"image,omitempty"`
 	Display string   `json:"display,omitempty"`
+
+	names []string // normalized searchable names
+}
+
+// prepare normalizes names once so autocomplete does not repeat it per keystroke.
+func (index quickSearchIndex) prepare() {
+	for i := range index.Records {
+		record := &index.Records[i]
+		record.names = record.searchNames(index.Brands[record.BrandID])
+	}
+}
+
+func (record quickSearchRecord) searchNames(brand string) []string {
+	names := []string{brand, record.Model, record.Display, brand + " " + record.Model, brand + " " + record.Display}
+	names = append(names, record.Aliases...)
+	for i, name := range names {
+		names[i] = normalizeSearch(name)
+	}
+	return names
 }
 
 type rankedPhone struct {
@@ -336,25 +369,24 @@ func (index quickSearchIndex) phone(record quickSearchRecord, root string) Phone
 	return phone
 }
 
+// matchRank returns 0 for an exact match, 1 for a prefix, 2 for a substring and -1 for no match.
 func (record quickSearchRecord) matchRank(brand, query string) int {
-	fields := []string{brand, record.Model, record.Display, brand + " " + record.Model, brand + " " + record.Display}
-	fields = append(fields, record.Aliases...)
-	for _, field := range fields {
-		if normalizeSearch(field) == query {
+	names := record.names
+	if names == nil {
+		names = record.searchNames(brand)
+	}
+	best := -1
+	for _, name := range names {
+		switch {
+		case name == query:
 			return 0
+		case strings.HasPrefix(name, query):
+			best = 1
+		case best < 0 && strings.Contains(name, query):
+			best = 2
 		}
 	}
-	for _, field := range fields {
-		if strings.HasPrefix(normalizeSearch(field), query) {
-			return 1
-		}
-	}
-	for _, field := range fields {
-		if strings.Contains(normalizeSearch(field), query) {
-			return 2
-		}
-	}
-	return -1
+	return best
 }
 
 func phoneSlug(brand, model string, id int64) string {
@@ -395,24 +427,26 @@ func normalizeSearch(value string) string {
 	return normalized.String()
 }
 
+// searchStopWords are question words that never identify a phone.
+var searchStopWords = map[string]bool{
+	"a": true, "about": true, "an": true, "are": true, "battery": true, "camera": true,
+	"cameras": true, "can": true, "charging": true, "chipset": true, "details": true,
+	"display": true, "do": true, "does": true, "for": true, "garmin": true, "get": true,
+	"give": true, "gsmarena": true, "has": true, "have": true, "how": true, "info": true,
+	"information": true, "is": true, "its": true, "look": true, "me": true, "memory": true,
+	"metrobot": true, "much": true, "network": true, "of": true, "on": true, "os": true,
+	"please": true, "processor": true, "ram": true, "released": true, "s": true, "screen": true,
+	"search": true, "show": true, "size": true, "soc": true, "software": true, "spec": true,
+	"specification": true, "specifications": true, "specs": true, "storage": true, "tell": true,
+	"the": true, "use": true, "uses": true, "using": true, "what": true, "whats": true,
+	"which": true, "with": true,
+}
+
 func simplifySearch(query string, drop4G bool) string {
-	stop := map[string]bool{
-		"a": true, "about": true, "an": true, "are": true, "battery": true, "camera": true,
-		"cameras": true, "can": true, "charging": true, "chipset": true, "details": true,
-		"display": true, "do": true, "does": true, "for": true, "garmin": true, "get": true,
-		"give": true, "gsmarena": true, "has": true, "have": true, "how": true, "info": true,
-		"information": true, "is": true, "its": true, "look": true, "me": true, "memory": true,
-		"metrobot": true, "much": true, "network": true, "of": true, "on": true, "os": true,
-		"please": true, "processor": true, "ram": true, "released": true, "s": true, "screen": true,
-		"search": true, "show": true, "size": true, "soc": true, "software": true, "spec": true,
-		"specification": true, "specifications": true, "specs": true, "storage": true, "tell": true,
-		"the": true, "use": true, "uses": true, "using": true, "what": true, "whats": true,
-		"which": true, "with": true,
-	}
 	fields := strings.Fields(normalizeSearch(query))
 	kept := fields[:0]
 	for _, field := range fields {
-		if !stop[field] && (!drop4G || field != "4g") {
+		if !searchStopWords[field] && (!drop4G || field != "4g") {
 			kept = append(kept, field)
 		}
 	}

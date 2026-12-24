@@ -95,6 +95,11 @@ func TestPersistedIndexKeepsOriginalExpiry(t *testing.T) {
 	if _, err := client.Search(context.Background(), "Test Phone", 1); err != nil || calls.Load() != 0 {
 		t.Fatalf("fresh persisted index: calls=%d err=%v", calls.Load(), err)
 	}
+	// The parsed index stays in memory with the persisted fetch time.
+	if client.index == nil || time.Since(client.indexAt) < 22*time.Hour {
+		t.Fatalf("persisted index in memory = %v, fetched at %v", client.index != nil, client.indexAt)
+	}
+	client.indexAt = client.indexAt.Add(-2 * time.Hour)
 	age(25)
 	if _, err := client.Search(context.Background(), "Test Phone", 1); err != nil || calls.Load() != 2 {
 		t.Fatalf("expired persisted index: calls=%d err=%v", calls.Load(), err)

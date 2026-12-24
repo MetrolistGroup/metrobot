@@ -3,12 +3,11 @@ package discord
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/MetrolistGroup/metrobot/gsmarena"
-	"github.com/MetrolistGroup/metrobot/nanoreview"
-	"github.com/MetrolistGroup/metrobot/technicalcity"
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/events"
@@ -17,56 +16,41 @@ import (
 
 // Both sources use category-qualified slugs so a selected result can be
 // fetched again from the cache when someone changes the displayed category.
-type hardwareDevice struct {
-	Name, Slug, URL, Image, Summary string
-	Specs                           []gsmarena.SpecSection
+type hardwareDevice = gsmarena.Device
+
+type hardwareClient interface {
+	Search(ctx context.Context, query string, limit int) ([]hardwareDevice, error)
+	Lookup(ctx context.Context, query string) (hardwareDevice, error)
+	Device(ctx context.Context, slug string) (hardwareDevice, error)
+}
+
+func (b *Bot) hardwareClient(source string) (hardwareClient, error) {
+	switch source {
+	case "nano":
+		return b.nanoreview, nil
+	case "tc":
+		return b.technicalCity, nil
+	}
+	return nil, fmt.Errorf("unknown hardware source %q", source)
 }
 
 func (b *Bot) hardwareSearch(ctx context.Context, source, query string) ([]hardwareDevice, error) {
-	var devices []hardwareDevice
-	switch source {
-	case "nano":
-		matches, err := b.nanoreview.Search(ctx, query, 25)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range matches {
-			devices = append(devices, hardwareDevice{Name: d.Name, Slug: d.Slug, URL: d.URL, Image: d.Image, Summary: d.Summary, Specs: d.Specs})
-		}
-	case "tc":
-		matches, err := b.technicalCity.Search(ctx, query, 25)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range matches {
-			devices = append(devices, hardwareDevice{Name: d.Name, Slug: d.Slug, URL: d.URL, Image: d.Image, Summary: d.Summary, Specs: d.Specs})
-		}
+	client, err := b.hardwareClient(source)
+	if err != nil {
+		return nil, err
 	}
-	return devices, nil
+	return client.Search(ctx, query, 25)
 }
 
 func (b *Bot) hardwareLookup(ctx context.Context, source, query string, selected bool) (hardwareDevice, error) {
-	switch source {
-	case "nano":
-		var d nanoreview.Device
-		var err error
-		if selected {
-			d, err = b.nanoreview.Device(ctx, query)
-		} else {
-			d, err = b.nanoreview.Lookup(ctx, query)
-		}
-		return hardwareDevice{d.Name, d.Slug, d.URL, d.Image, d.Summary, d.Specs}, err
-	case "tc":
-		var d technicalcity.Device
-		var err error
-		if selected {
-			d, err = b.technicalCity.Device(ctx, query)
-		} else {
-			d, err = b.technicalCity.Lookup(ctx, query)
-		}
-		return hardwareDevice{d.Name, d.Slug, d.URL, d.Image, d.Summary, d.Specs}, err
+	client, err := b.hardwareClient(source)
+	if err != nil {
+		return hardwareDevice{}, err
 	}
-	return hardwareDevice{}, fmt.Errorf("unknown hardware source %q", source)
+	if selected {
+		return client.Device(ctx, query)
+	}
+	return client.Lookup(ctx, query)
 }
 
 func hardwareSource(source string) string {
@@ -157,7 +141,7 @@ func (b *Bot) handleHardwareComponent(s *bot.Client, i *events.ComponentInteract
 func hardwareComponents(source string, device hardwareDevice, active string) []discord.LayoutComponent {
 	pages := []string{"Overview"}
 	for _, section := range device.Specs {
-		if section.Name != "" && len(section.Items) > 0 && !containsHardwarePage(pages, section.Name) {
+		if section.Name != "" && len(section.Items) > 0 && !slices.Contains(pages, section.Name) {
 			if len(pages) == 24 {
 				pages = append(pages, "More")
 				break
@@ -176,7 +160,7 @@ func hardwareComponents(source string, device hardwareDevice, active string) []d
 		var lines []string
 		more := pages[activeIndex] == "More"
 		for _, section := range device.Specs {
-			if section.Name != pages[activeIndex] && !(more && !containsHardwarePage(pages[:len(pages)-1], section.Name)) {
+			if section.Name != pages[activeIndex] && !(more && !slices.Contains(pages[:len(pages)-1], section.Name)) {
 				continue
 			}
 			if more {
@@ -207,15 +191,6 @@ func hardwareComponents(source string, device hardwareDevice, active string) []d
 	}
 	components = append(components, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.ButtonComponent{Label: "View on " + hardwareSource(source), Style: discord.ButtonStyleLink, URL: device.URL}}})
 	return []discord.LayoutComponent{discord.ContainerComponent{Components: components}}
-}
-
-func containsHardwarePage(pages []string, page string) bool {
-	for _, candidate := range pages {
-		if candidate == page {
-			return true
-		}
-	}
-	return false
 }
 
 func hardwareOverview(device hardwareDevice) string {

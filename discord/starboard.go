@@ -362,7 +362,7 @@ func (b *Bot) handleOriginalMessageReaction(s *bot.Client, channelID, messageID,
 		return
 	}
 
-	entry, err = b.DB.AddBoardEntry(
+	_, err = b.DB.AddBoardEntry(
 		board.name,
 		messageID,
 		channelID,

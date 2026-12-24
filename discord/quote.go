@@ -563,7 +563,10 @@ func (b *quoteMarkdownBuilder) block(source []byte, node goldmarkast.Node, style
 	case *goldmarkast.ThematicBreak:
 		b.add("────────", style)
 	case *goldmarkast.HTMLBlock:
-		b.add(string(n.Text(source)), style)
+		b.add(string(n.Lines().Value(source)), style)
+		if n.HasClosure() {
+			b.add(string(n.ClosureLine.Value(source)), style)
+		}
 	default:
 		if node.Type() == goldmarkast.TypeInline {
 			b.inline(source, node, style)
@@ -617,7 +620,7 @@ func (b *quoteMarkdownBuilder) inline(source []byte, node goldmarkast.Node, styl
 	case *goldmarkast.AutoLink:
 		b.add(string(n.Label(source)), style|quoteLink|quoteUnderline)
 	case *goldmarkast.RawHTML:
-		b.add(string(n.Text(source)), style)
+		b.add(string(n.Segments.Value(source)), style)
 	case *extensionast.Strikethrough:
 		b.inlineChildren(source, n, style|quoteStrike)
 	default:

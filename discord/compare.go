@@ -16,10 +16,6 @@ import (
 	"go.uber.org/zap"
 )
 
-func compareOptions(description string) []discord.ApplicationCommandOption {
-	return []discord.ApplicationCommandOption{discord.ApplicationCommandOptionString{Name: "first", Description: "First " + description, Required: true, Autocomplete: true, MaxLength: ptr(100)}, discord.ApplicationCommandOptionString{Name: "second", Description: "Second " + description, Required: true, Autocomplete: true, MaxLength: ptr(100)}}
-}
-
 func (b *Bot) compareLookup(ctx context.Context, source, query string) (hardwareDevice, error) {
 	if source != "gsm" {
 		selected := strings.HasPrefix(query, "phone/") || strings.HasPrefix(query, "cpu/") || strings.HasPrefix(query, "gpu/") || strings.HasPrefix(query, "soc/")

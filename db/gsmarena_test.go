@@ -48,3 +48,28 @@ func TestGSMArenaCacheIsolationAndExpiry(t *testing.T) {
 		t.Fatal("cache write hid a database failure")
 	}
 }
+
+func TestOpenPrunesOnlyExpiredLookups(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.db")
+	database, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, age := range map[string]time.Duration{"old": 8 * 24 * time.Hour, "week": 6 * 24 * time.Hour} {
+		if err := database.SetGSMArenaCache(key, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := database.conn.Exec("UPDATE gsmarena_cache SET fetched_at = ? WHERE cache_key = ?", time.Now().Add(-age).Unix(), key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	database.Close()
+	if database, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var keys string
+	if err := database.conn.QueryRow("SELECT group_concat(cache_key) FROM gsmarena_cache").Scan(&keys); err != nil || keys != "week" {
+		t.Fatalf("kept %q, %v", keys, err)
+	}
+}
