@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MetrolistGroup/metrobot/cmd"
+	"github.com/MetrolistGroup/metrobot/util"
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"go.uber.org/zap"
@@ -97,7 +98,7 @@ func (b *Bot) wolframQuery(query, appID string) (answer string, retry bool, err 
 	}
 	response, err := wolframHTTP.Do(request)
 	if err != nil {
-		return "", true, err
+		return "", true, util.WithoutURL(err) // the URL holds the app ID
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 4000))

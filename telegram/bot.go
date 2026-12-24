@@ -3,11 +3,14 @@ package telegram
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/MetrolistGroup/metrobot/cmd"
 	"github.com/MetrolistGroup/metrobot/config"
 	"github.com/MetrolistGroup/metrobot/db"
+	"github.com/MetrolistGroup/metrobot/util"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"go.uber.org/zap"
 )
@@ -28,15 +31,27 @@ type Bot struct {
 	garminProcessor *cmd.GarminProcessor
 }
 
+// updatePollSeconds is how long Telegram holds an update request open.
+const updatePollSeconds = 60
+
+// tokenSafeClient strips request URLs from errors: they contain the bot token,
+// and moderation errors are sent to the group.
+type tokenSafeClient struct{ client tgbotapi.HTTPClient }
+
+func (c tokenSafeClient) Do(r *http.Request) (*http.Response, error) {
+	response, err := c.client.Do(r)
+	return response, util.WithoutURL(err)
+}
+
 func New(cfg *config.Config, database *db.DB, logger *zap.Logger,
 	notes *cmd.NotesHandler, version *cmd.VersionHandler, actions *cmd.ActionsHandler,
 	moderation *cmd.ModerationHandler, warn *cmd.WarnHandler, ping *cmd.PingHandler,
 	cases *cmd.CaseHandler,
 ) (*Bot, error) {
 	cfg.ApplyDefaults()
-	api, err := tgbotapi.NewBotAPI(cfg.Telegram.Token)
+	api, err := tgbotapi.NewBotAPIWithClient(cfg.Telegram.Token, tgbotapi.APIEndpoint, tokenSafeClient{&http.Client{Timeout: 2 * updatePollSeconds * time.Second}})
 	if err != nil {
-		return nil, fmt.Errorf("creating telegram bot: %w", err)
+		return nil, fmt.Errorf("creating telegram bot: %w", util.WithoutURL(err))
 	}
 
 	bot := &Bot{
@@ -66,7 +81,7 @@ func (b *Bot) Start() error {
 	b.registerCommands()
 
 	u := tgbotapi.NewUpdate(0)
-	u.Timeout = 60
+	u.Timeout = updatePollSeconds
 
 	updates := b.API.GetUpdatesChan(u)
 	go func() {

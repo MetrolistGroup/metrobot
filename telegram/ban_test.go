@@ -1,8 +1,10 @@
 package telegram
 
 import (
+	"errors"
 	"net/http"
 	"path"
+	"strings"
 	"testing"
 )
 
@@ -29,3 +31,19 @@ func TestTelegramDBanRevokesMessagesWithNativeBan(t *testing.T) {
 		t.Fatalf("native ban calls = %d, want 1", banCalls)
 	}
 }
+
+func TestTransportErrorsNeverExposeBotToken(t *testing.T) {
+	bot, _ := newPermissionBot(t, nil)
+	bot.API.Token = "SECRET"
+	bot.API.Client = tokenSafeClient{&http.Client{Transport: failingTransport(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection reset")
+	})}}
+	_, err := bot.newBanner().GetUsername("20")
+	if err == nil || strings.Contains(err.Error(), "SECRET") || !strings.Contains(err.Error(), "connection reset") {
+		t.Fatalf("transport error = %v", err)
+	}
+}
+
+type failingTransport func(*http.Request) (*http.Response, error)
+
+func (f failingTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
