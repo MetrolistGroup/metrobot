@@ -26,71 +26,23 @@ func ExtractGarminPrompt(content string) (string, bool) {
 	return "", false
 }
 
-// GarminProcessor handles "Ok Garmin" voice assistant trigger processing
-type GarminProcessor struct {
-	supportedCommands map[string]bool
+var garminPrefixCommands = map[string]bool{
+	"ban": true, "dban": true, "tban": true, "sban": true, "kick": true, "mute": true,
+	"timeout": true, "warn": true, "notes": true, "note": true,
 }
 
-// NewGarminProcessor creates a new Garmin trigger processor
-func NewGarminProcessor() *GarminProcessor {
-	return &GarminProcessor{
-		supportedCommands: map[string]bool{
-			"ban":     true,
-			"dban":    true,
-			"tban":    true,
-			"sban":    true,
-			"kick":    true,
-			"mute":    true,
-			"timeout": true,
-			"warn":    true,
-			"notes":   true,
-			"note":    true,
-		},
-	}
-}
-
-// ProcessTrigger checks if a message starts with a moderation prefix and converts it to command format
-func (gp *GarminProcessor) ProcessTrigger(content string) string {
-	// Case insensitive check for prefix at the start
+// ExpandGarminCommand turns "ok garmin ban @user spam" into "!ban @user spam".
+// Other text comes back unchanged.
+func ExpandGarminCommand(content string) string {
 	lower := strings.ToLower(content)
-
-	prefix := ""
-
 	for _, trigger := range garminModerationTriggers {
-		if strings.HasPrefix(lower, trigger) {
-			prefix = trigger
+		if !strings.HasPrefix(lower, trigger) || len(content) <= len(trigger) {
+			continue
+		}
+		command := strings.TrimLeft(content[len(trigger):], ", \t")
+		if words := strings.Fields(command); len(words) > 0 && garminPrefixCommands[strings.ToLower(words[0])] {
+			return "!" + command
 		}
 	}
-	if prefix == "" {
-		return content
-	}
-
-	// Find where prefix ends
-	garminLen := len(prefix)
-	if len(content) <= garminLen {
-		return content
-	}
-
-	// Skip past prefix
-	remainder := content[garminLen:]
-
-	// Skip optional comma and whitespace
-	remainder = strings.TrimLeftFunc(remainder, func(r rune) bool {
-		return r == ',' || r == ' ' || r == '\t'
-	})
-
-	if remainder == "" {
-		return content
-	}
-
-	// Convert to command format: add ! prefix if it's a supported command
-	words := strings.Fields(remainder)
-	if len(words) > 0 {
-		command := strings.ToLower(words[0])
-		if gp.supportedCommands[command] {
-			return "!" + remainder
-		}
-	}
-
 	return content
 }

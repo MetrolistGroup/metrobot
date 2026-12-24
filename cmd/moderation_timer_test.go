@@ -30,7 +30,7 @@ func (b *fakeModerationBanner) Unban(userID string) error {
 	b.unbanCalls++
 	return nil
 }
-func (b *fakeModerationBanner) DeleteMessages(userID string) error { return nil }
+func (b *fakeModerationBanner) BanAndDeleteMessages(userID, reason string) error { return b.banErr }
 func (b *fakeModerationBanner) Kick(userID, reason string) error {
 	b.kickCalls++
 	return nil

@@ -32,6 +32,7 @@ func (b *stateBanner) Ban(_, _ string) error {
 	b.banned = true
 	return nil
 }
+func (b *stateBanner) BanAndDeleteMessages(id, reason string) error { return b.Ban(id, reason) }
 func (b *stateBanner) Unban(_ string) error {
 	b.unbanCalls++
 	if b.unbanErr != nil {
@@ -236,7 +237,7 @@ func TestWarnReportsFailedTimeout(t *testing.T) {
 	d := openTimerTestDB(t)
 	h := &WarnHandler{DB: d, Moderation: &ModerationHandler{DB: d, Scheduler: &recordingScheduler{}}}
 	b := &fakeModerationBanner{platform: "discord", chatID: "300", restrictErr: errors.New("missing permission")}
-	text, _, _, err := h.Warn(b, "mod", "400", "reason")
+	text, _, err := h.Warn(b, "mod", "400", "reason")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestWarnKeepsLongerMute(t *testing.T) {
 	if _, err := d.AddMute("discord", "300", "400", muteUntil, "long"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := h.Warn(b, "mod", "400", "reason"); err != nil {
+	if _, _, err := h.Warn(b, "mod", "400", "reason"); err != nil {
 		t.Fatal(err)
 	}
 	if b.mutedUntil != muteUntil {

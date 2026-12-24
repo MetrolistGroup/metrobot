@@ -136,7 +136,7 @@ func TestTelegramBannerNativeModerationRights(t *testing.T) {
 		14: `"status":"restricted","can_change_info":true`, 15: `"status":"left"`, 16: `"status":"kicked"`,
 		20: member, 21: plainAdmin, 22: creator,
 	})
-	banner := bot.newBanner()
+	banner := bot.NewBanner()
 	for _, test := range []struct {
 		name, caller, target string
 		allowed              bool
@@ -180,7 +180,7 @@ func TestTelegramBannerNativeModerationRights(t *testing.T) {
 
 func TestTelegramRevokedRightsApplyImmediately(t *testing.T) {
 	bot, group := newPermissionBot(t, map[int64]string{11: restrictAdmin, 20: member})
-	banner := bot.newBanner()
+	banner := bot.NewBanner()
 	if err := banner.CanManageMember("11", "20", "mute"); err != nil {
 		t.Fatal(err)
 	}

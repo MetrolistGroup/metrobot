@@ -36,7 +36,7 @@ func TestAutomaticWarningTimeoutIsOneQuarter(t *testing.T) {
 				want /= 4
 			}
 			start := time.Now()
-			if _, _, _, err := warn(banner, "mod", "400", "Repeated disruption"); err != nil {
+			if _, _, err := warn(banner, "mod", "400", "Repeated disruption"); err != nil {
 				t.Fatal(err)
 			}
 			until := time.Unix(banner.mutedUntil, 0)
@@ -63,7 +63,7 @@ func TestAutomaticWarningPreservesLongerMute(t *testing.T) {
 		t.Fatal(err)
 	}
 	until := banner.mutedUntil
-	if _, _, _, err := warnings.WarnAutomatic(banner, "mod", "400", "Repeated disruption"); err != nil {
+	if _, _, err := warnings.WarnAutomatic(banner, "mod", "400", "Repeated disruption"); err != nil {
 		t.Fatal(err)
 	}
 	if banner.mutedUntil != until || len(scheduler.callbacks) != 2 {
@@ -85,7 +85,7 @@ func TestWarnTimeoutReplacesShorterMute(t *testing.T) {
 	if _, _, err := m.Mute(b, "mod", "400", 30*time.Minute, "short"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := w.Warn(b, "mod", "400", "reason"); err != nil {
+	if _, _, err := w.Warn(b, "mod", "400", "reason"); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.ids) != 2 || s.ids[1] != "mute_2" {
@@ -113,7 +113,7 @@ func TestWarnTimeoutReplacesShorterMute(t *testing.T) {
 func TestMuteReplacesWarningTimeout(t *testing.T) {
 	d, s, m, w := newWarnMuteHandlers(t)
 	b := newStateBanner()
-	if _, _, _, err := w.Warn(b, "mod", "400", "reason"); err != nil {
+	if _, _, err := w.Warn(b, "mod", "400", "reason"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := m.Mute(b, "mod", "400", 10*time.Minute, "manual"); err != nil {
@@ -138,7 +138,7 @@ func TestFailedWarnTimeoutKeepsExistingMute(t *testing.T) {
 	}
 	mutedUntil := b.mutedUntil
 	b.restrictErr = errors.New("api down")
-	text, _, _, err := w.Warn(b, "mod", "400", "reason")
+	text, _, err := w.Warn(b, "mod", "400", "reason")
 	if err != nil || !strings.Contains(text, "timeout failed") {
 		t.Fatalf("text=%q err=%v", text, err)
 	}

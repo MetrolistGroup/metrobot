@@ -1,10 +1,12 @@
 package telegram
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MetrolistGroup/metrobot/cmd"
@@ -27,8 +29,6 @@ type Bot struct {
 	Warn       *cmd.WarnHandler
 	Ping       *cmd.PingHandler
 	Case       *cmd.CaseHandler
-
-	garminProcessor *cmd.GarminProcessor
 }
 
 // updatePollSeconds is how long Telegram holds an update request open.
@@ -55,18 +55,17 @@ func New(cfg *config.Config, database *db.DB, logger *zap.Logger,
 	}
 
 	bot := &Bot{
-		API:             api,
-		Config:          cfg,
-		DB:              database,
-		Logger:          logger.With(zap.String("platform", "telegram")),
-		Notes:           notes,
-		Version:         version,
-		Actions:         actions,
-		Moderation:      moderation,
-		Warn:            warn,
-		Ping:            ping,
-		Case:            cases,
-		garminProcessor: cmd.NewGarminProcessor(),
+		API:        api,
+		Config:     cfg,
+		DB:         database,
+		Logger:     logger.With(zap.String("platform", "telegram")),
+		Notes:      notes,
+		Version:    version,
+		Actions:    actions,
+		Moderation: moderation,
+		Warn:       warn,
+		Ping:       ping,
+		Case:       cases,
 	}
 
 	return bot, nil
@@ -280,12 +279,6 @@ func (t *TelegramBanner) Unban(userID string) error {
 	return err
 }
 
-func (t *TelegramBanner) DeleteMessages(userID string) error {
-	// Telegram doesn't support bulk delete by user easily; best effort
-	// The bot would need to track messages or iterate recent ones
-	return nil
-}
-
 func (t *TelegramBanner) Restrict(userID string, untilDate int64) error {
 	uid, err := parseUserID(userID)
 	if err != nil {
@@ -352,59 +345,30 @@ func (t *TelegramBanner) DMUser(userID, message string) error {
 }
 
 func (t *TelegramBanner) GetDisplayName(userID string) (string, error) {
-	uid, err := parseUserID(userID)
+	member, err := t.member(userID)
 	if err != nil {
 		return "", err
 	}
-	member, err := t.api.GetChatMember(tgbotapi.GetChatMemberConfig{
-		ChatConfigWithUser: tgbotapi.ChatConfigWithUser{
-			ChatID: t.chatID,
-			UserID: uid,
-		},
-	})
-	if err != nil {
-		return "", err
-	}
-	name := member.User.FirstName
-	if member.User.LastName != "" {
-		name += " " + member.User.LastName
-	}
-	return name, nil
+	return strings.TrimSpace(member.User.FirstName + " " + member.User.LastName), nil
 }
 
 func (t *TelegramBanner) GetUsername(userID string) (string, error) {
-	uid, err := parseUserID(userID)
+	member, err := t.member(userID)
 	if err != nil {
 		return "", err
 	}
-	member, err := t.api.GetChatMember(tgbotapi.GetChatMemberConfig{
-		ChatConfigWithUser: tgbotapi.ChatConfigWithUser{
-			ChatID: t.chatID,
-			UserID: uid,
-		},
-	})
-	if err != nil {
-		return "", err
-	}
-	if member.User.UserName != "" {
-		return member.User.UserName, nil
-	}
-	return member.User.FirstName, nil
+	return cmp.Or(member.User.UserName, member.User.FirstName), nil
 }
 
 func (t *TelegramBanner) GetAllMembers() ([]cmd.MemberInfo, error) {
 	return nil, fmt.Errorf("telegram does not support listing all members via bot API")
 }
 
-func (b *Bot) newBanner() *TelegramBanner {
+// NewBanner returns the group's moderation API.
+func (b *Bot) NewBanner() *TelegramBanner {
 	return &TelegramBanner{
 		api:    b.API,
 		chatID: b.Config.Telegram.ChatID,
 		logger: b.Logger,
 	}
-}
-
-// NewBanner creates a new TelegramBanner for external use
-func (b *Bot) NewBanner() *TelegramBanner {
-	return b.newBanner()
 }

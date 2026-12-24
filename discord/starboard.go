@@ -167,7 +167,7 @@ func (b *Bot) removeAndWarnProhibitedReaction(s *bot.Client, channelID, messageI
 
 	warned := true
 	// The bot is the caller, so native admins and members above the bot are skipped.
-	_, _, _, err := b.Warn.Warn(b.bannerFor(s), discordBotUserID(s).String(), userID, reason)
+	_, _, err := b.Warn.Warn(b.bannerFor(s), discordBotUserID(s).String(), userID, reason)
 	var denied errDiscordPermission
 	if errors.As(err, &denied) {
 		return removed, false, true

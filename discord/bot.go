@@ -22,24 +22,21 @@ import (
 	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/omit"
-	"github.com/disgoorg/snowflake/v2"
 	"go.uber.org/zap"
 )
 
 type Bot struct {
-	Client     *bot.Client
-	Config     *config.Config
-	DB         *db.DB
-	Logger     *zap.Logger
-	Notes      *cmd.NotesHandler
-	Version    *cmd.VersionHandler
-	Actions    *cmd.ActionsHandler
-	Moderation *cmd.ModerationHandler
-	Warn       *cmd.WarnHandler
-	Ping       *cmd.PingHandler
-	Case       *cmd.CaseHandler
-
-	garminProcessor      *cmd.GarminProcessor
+	Client               *bot.Client
+	Config               *config.Config
+	DB                   *db.DB
+	Logger               *zap.Logger
+	Notes                *cmd.NotesHandler
+	Version              *cmd.VersionHandler
+	Actions              *cmd.ActionsHandler
+	Moderation           *cmd.ModerationHandler
+	Warn                 *cmd.WarnHandler
+	Ping                 *cmd.PingHandler
+	Case                 *cmd.CaseHandler
 	garminAI             cmd.GarminAI
 	garminMemory         *cmd.GarminMemory
 	garminGitHub         *gh.AssistantClient
@@ -115,7 +112,6 @@ func New(cfg *config.Config, database *db.DB, logger *zap.Logger,
 		gsmarena:             gsmarena.New(database),
 		nanoreview:           nanoreview.New(database),
 		technicalCity:        technicalcity.New(database),
-		garminProcessor:      cmd.NewGarminProcessor(),
 		garminAILastUsed:     make(map[string]time.Time),
 		garminAIContexts:     make(map[string]garminAIContext),
 		garminAIUserContexts: make(map[string]garminAIContext),
@@ -690,101 +686,6 @@ func (d *DiscordBanner) Unban(userID string) error {
 
 func (d *DiscordBanner) Kick(userID, reason string) error {
 	return d.session.Rest.RemoveMember(snowflakeID(d.guildID), snowflakeID(userID), rest.WithReason(reason))
-}
-
-func (d *DiscordBanner) DeleteMessages(userID string) error {
-	channels, err := d.session.Rest.GetGuildChannels(snowflakeID(d.guildID))
-	if err != nil {
-		return err
-	}
-
-	// Use a wait group to process channels concurrently
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var firstError error
-
-	// Process only text channels, up to a reasonable limit concurrently
-	semaphore := make(chan struct{}, 5) // Limit to 5 concurrent channels
-
-	for _, ch := range channels {
-		if ch.Type() != discord.ChannelTypeGuildText {
-			continue
-		}
-
-		wg.Add(1)
-		semaphore <- struct{}{} // Acquire
-
-		go func(channelID string) {
-			defer wg.Done()
-			defer func() { <-semaphore }() // Release
-
-			if err := d.deleteUserMessagesInChannel(channelID, userID); err != nil {
-				mu.Lock()
-				if firstError == nil {
-					firstError = err
-				}
-				mu.Unlock()
-			}
-		}(ch.ID().String())
-	}
-
-	wg.Wait()
-	return firstError
-}
-
-func (d *DiscordBanner) deleteUserMessagesInChannel(channelID, userID string) error {
-	// Calculate the message ID for 7 days ago
-	// Discord snowflakes encode timestamp, so we can calculate a cutoff
-	// 7 days = 7 * 24 * 60 * 60 * 1000 milliseconds = 604800000 ms
-	sevenDaysAgo := time.Now().Add(-7 * 24 * time.Hour)
-	// Discord epoch is 1420070400000 (Jan 1, 2015)
-	discordEpoch := int64(1420070400000)
-	// Convert to snowflake: (timestamp - discordEpoch) << 22
-	cutoffSnowflake := ((sevenDaysAgo.UnixMilli() - discordEpoch) << 22)
-	cutoffID := fmt.Sprintf("%d", cutoffSnowflake)
-
-	var beforeID string
-	messageCount := 0
-	maxMessages := 1000 // Limit to prevent excessive API calls
-
-	for messageCount < maxMessages {
-		msgs, err := d.session.Rest.GetMessages(snowflakeID(channelID), 0, snowflakeID(beforeID), 0, 100)
-		if err != nil || len(msgs) == 0 {
-			break
-		}
-
-		var toDelete []snowflake.ID
-		for _, msg := range msgs {
-			// Stop if we've reached messages older than 7 days
-			if msg.ID.String() < cutoffID {
-				return nil
-			}
-
-			if msg.Author.ID.String() == userID {
-				toDelete = append(toDelete, msg.ID)
-			}
-			messageCount++
-		}
-
-		if len(toDelete) > 1 {
-			// Bulk delete for messages less than 14 days old
-			if err := d.session.Rest.BulkDeleteMessages(snowflakeID(channelID), toDelete); err != nil {
-				// Fall back to individual deletion if bulk fails
-				for _, id := range toDelete {
-					d.session.Rest.DeleteMessage(snowflakeID(channelID), id)
-				}
-			}
-		} else if len(toDelete) == 1 {
-			d.session.Rest.DeleteMessage(snowflakeID(channelID), toDelete[0])
-		}
-
-		beforeID = msgs[len(msgs)-1].ID.String()
-		if len(msgs) < 100 {
-			break
-		}
-	}
-
-	return nil
 }
 
 func (d *DiscordBanner) Restrict(userID string, untilDate int64) error {

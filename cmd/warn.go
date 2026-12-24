@@ -23,29 +23,29 @@ func (h *WarnHandler) SetCaseHandler(ch *CaseHandler) {
 	h.CaseHandler = ch
 }
 
-func (h *WarnHandler) Warn(banner PlatformBanner, callerID, targetID, reason string) (string, []string, *db.Case, error) {
+func (h *WarnHandler) Warn(banner PlatformBanner, callerID, targetID, reason string) (string, *db.Case, error) {
 	return h.warn(banner, callerID, targetID, reason, false)
 }
 
-func (h *WarnHandler) WarnAutomatic(banner PlatformBanner, callerID, targetID, reason string) (string, []string, *db.Case, error) {
+func (h *WarnHandler) WarnAutomatic(banner PlatformBanner, callerID, targetID, reason string) (string, *db.Case, error) {
 	return h.warn(banner, callerID, targetID, reason, true)
 }
 
-func (h *WarnHandler) warn(banner PlatformBanner, callerID, targetID, reason string, automatic bool) (string, []string, *db.Case, error) {
+func (h *WarnHandler) warn(banner PlatformBanner, callerID, targetID, reason string, automatic bool) (string, *db.Case, error) {
 	platform := banner.Platform()
 
 	if err := banner.CanManageMember(callerID, targetID, "warn"); err != nil {
-		return "", nil, nil, err
+		return "", nil, err
 	}
 
 	_, err := h.DB.AddWarning(platform, targetID, reason, callerID)
 	if err != nil {
-		return "", nil, nil, fmt.Errorf("adding warning: %w", err)
+		return "", nil, fmt.Errorf("adding warning: %w", err)
 	}
 
 	count, err := h.DB.GetWarningCount(platform, targetID)
 	if err != nil {
-		return "", nil, nil, fmt.Errorf("getting warning count: %w", err)
+		return "", nil, fmt.Errorf("getting warning count: %w", err)
 	}
 
 	reasonText := reason
@@ -82,12 +82,11 @@ func (h *WarnHandler) warn(banner PlatformBanner, callerID, targetID, reason str
 
 	response := fmt.Sprintf("%s has been warned. Reason: %s (warning #%d). Auto-action: %s.%s", formatUserRef(banner, targetID), formatUserText(banner, reasonText), count, autoAction, note)
 
-	return response, nil, c, nil
+	return response, c, nil
 }
 
 func (h *WarnHandler) Warnings(banner PlatformBanner, targetID string) (string, error) {
-	platform := banner.Platform()
-	warnings, err := h.DB.GetWarnings(platform, targetID)
+	warnings, err := h.DB.GetWarnings(banner.Platform(), targetID)
 	if err != nil {
 		return "", fmt.Errorf("getting warnings: %w", err)
 	}
@@ -98,9 +97,9 @@ func (h *WarnHandler) Warnings(banner PlatformBanner, targetID string) (string, 
 
 	var sb strings.Builder
 	if banner.Platform() == PlatformTelegram {
-		sb.WriteString(fmt.Sprintf("<b>Warnings for %s:</b>\n", formatUserRef(banner, targetID)))
+		fmt.Fprintf(&sb, "<b>Warnings for %s:</b>\n", formatUserRef(banner, targetID))
 	} else {
-		sb.WriteString(fmt.Sprintf("### Warnings for %s\n", formatUserRef(banner, targetID)))
+		fmt.Fprintf(&sb, "### Warnings for %s\n", formatUserRef(banner, targetID))
 	}
 
 	for i, w := range warnings {
@@ -109,12 +108,12 @@ func (h *WarnHandler) Warnings(banner PlatformBanner, targetID string) (string, 
 			reason = "no reason"
 		}
 		ts := time.Unix(w.Timestamp, 0).Format("2006-01-02")
-		sb.WriteString(fmt.Sprintf("[%d] %s - by %s - %s\n", i+1, formatUserText(banner, reason), formatUserRef(banner, w.WarnedBy), ts))
+		fmt.Fprintf(&sb, "[%d] %s - by %s - %s\n", i+1, formatUserText(banner, reason), formatUserRef(banner, w.WarnedBy), ts)
 	}
 
 	// Mirrors Warn's escalation: the next warn is number len+1.
 	next := time.Hour + time.Duration(len(warnings))*20*time.Minute
-	sb.WriteString(fmt.Sprintf("\nTotal: %d. The next warning times out for %s.", len(warnings), util.FormatDuration(next)))
+	fmt.Fprintf(&sb, "\nTotal: %d. The next warning times out for %s.", len(warnings), util.FormatDuration(next))
 
 	return sb.String(), nil
 }

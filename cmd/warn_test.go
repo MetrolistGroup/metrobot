@@ -18,9 +18,11 @@ type fakeWarnBanner struct {
 func (b *fakeWarnBanner) IsAdministrator(string) (bool, error)         { return false, nil }
 func (b *fakeWarnBanner) CanManageMember(string, string, string) error { return nil }
 
-func (b *fakeWarnBanner) Ban(userID, reason string) error    { b.banCalls++; return nil }
-func (b *fakeWarnBanner) Unban(userID string) error          { return nil }
-func (b *fakeWarnBanner) DeleteMessages(userID string) error { return nil }
+func (b *fakeWarnBanner) Ban(userID, reason string) error { b.banCalls++; return nil }
+func (b *fakeWarnBanner) Unban(userID string) error       { return nil }
+func (b *fakeWarnBanner) BanAndDeleteMessages(userID, reason string) error {
+	return b.Ban(userID, reason)
+}
 func (b *fakeWarnBanner) Restrict(userID string, untilDate int64) error {
 	b.restrictCalls++
 	return nil
@@ -113,12 +115,12 @@ func TestWarnUsesEscalatingTimeout(t *testing.T) {
 	banner := &fakeWarnBanner{platform: "discord", chatID: "test-chat"}
 
 	for i := 0; i < 2; i++ {
-		if _, _, _, err := handler.Warn(banner, "mod", "target", "reason"); err != nil {
+		if _, _, err := handler.Warn(banner, "mod", "target", "reason"); err != nil {
 			t.Fatalf("Warn pre-threshold #%d: %v", i+1, err)
 		}
 	}
 
-	resp, extras, _, err := handler.Warn(banner, "mod", "target", "third reason")
+	resp, _, err := handler.Warn(banner, "mod", "target", "third reason")
 	if err != nil {
 		t.Fatalf("Warn threshold: %v", err)
 	}
@@ -128,9 +130,6 @@ func TestWarnUsesEscalatingTimeout(t *testing.T) {
 	}
 	if !strings.Contains(resp, "Auto-action: timed out for 1h40m") {
 		t.Fatalf("response should include escalating timeout notice, got: %q", resp)
-	}
-	if len(extras) != 0 {
-		t.Fatalf("expected no extra messages, got: %#v", extras)
 	}
 	if banner.banCalls != 0 {
 		t.Fatalf("expected no auto-ban calls, got %d", banner.banCalls)

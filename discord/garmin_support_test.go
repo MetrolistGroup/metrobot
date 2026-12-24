@@ -83,7 +83,7 @@ func TestOnMessageCreateTriagesAppSupportWithoutKeywordGate(t *testing.T) {
 	requests := make(chan cmd.GarminAIRequest, 1)
 	bot := &Bot{
 		Config: testConfig(config.Config{DiscordGuildID: "100000000000000012"}), DB: database, Notes: &cmd.NotesHandler{DB: database}, Logger: zap.NewNop(),
-		garminProcessor: cmd.NewGarminProcessor(), garminAIContexts: make(map[string]garminAIContext),
+		garminAIContexts:     make(map[string]garminAIContext),
 		garminAIUserContexts: make(map[string]garminAIContext), garminContextCutoffs: make(map[string]string),
 		garminAIRequests: make(map[string]map[string]context.CancelFunc),
 	}

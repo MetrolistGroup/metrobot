@@ -27,9 +27,9 @@ func (b *fakeDehoistBanner) CanManageMember(_, targetID, _ string) error {
 	return nil
 }
 
-func (b *fakeDehoistBanner) Ban(userID, reason string) error    { return nil }
-func (b *fakeDehoistBanner) Unban(userID string) error          { return nil }
-func (b *fakeDehoistBanner) DeleteMessages(userID string) error { return nil }
+func (b *fakeDehoistBanner) Ban(userID, reason string) error                  { return nil }
+func (b *fakeDehoistBanner) Unban(userID string) error                        { return nil }
+func (b *fakeDehoistBanner) BanAndDeleteMessages(userID, reason string) error { return nil }
 func (b *fakeDehoistBanner) Restrict(userID string, untilDate int64) error {
 	return nil
 }

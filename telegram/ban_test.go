@@ -24,7 +24,7 @@ func TestTelegramDBanRevokesMessagesWithNativeBan(t *testing.T) {
 		}
 		return client.Do(r)
 	})
-	if _, _, err := bot.Moderation.DBan(bot.newBanner(), "10", "20", "spam"); err != nil {
+	if _, _, err := bot.Moderation.DBan(bot.NewBanner(), "10", "20", "spam"); err != nil {
 		t.Fatal(err)
 	}
 	if banCalls != 1 || group.count("banChatMember") != 1 {
@@ -38,7 +38,7 @@ func TestTransportErrorsNeverExposeBotToken(t *testing.T) {
 	bot.API.Client = tokenSafeClient{&http.Client{Transport: failingTransport(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("connection reset")
 	})}}
-	_, err := bot.newBanner().GetUsername("20")
+	_, err := bot.NewBanner().GetUsername("20")
 	if err == nil || strings.Contains(err.Error(), "SECRET") || !strings.Contains(err.Error(), "connection reset") {
 		t.Fatalf("transport error = %v", err)
 	}

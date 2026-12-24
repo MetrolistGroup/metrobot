@@ -40,9 +40,9 @@ func TestNativePermissionFailurePreventsModerationMutation(t *testing.T) {
 			case "mute":
 				_, _, err = h.Mute(banner, "legacy-admin", "target", time.Hour, "reason")
 			case "warn":
-				_, _, _, err = w.Warn(banner, "legacy-admin", "target", "reason")
+				_, _, err = w.Warn(banner, "legacy-admin", "target", "reason")
 			case "automatic warn":
-				_, _, _, err = w.WarnAutomatic(banner, "legacy-admin", "target", "reason")
+				_, _, err = w.WarnAutomatic(banner, "legacy-admin", "target", "reason")
 			case "unwarn":
 				_, _, err = w.Unwarn("discord", "legacy-admin", "target", 1, banner)
 			}

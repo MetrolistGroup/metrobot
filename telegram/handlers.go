@@ -17,7 +17,7 @@ import (
 	"go.uber.org/zap"
 )
 
-var chatModPattern = regexp.MustCompile(`(?i)^!(ban|dban|tban|sban|mute|warn)(?:\s+(.*))?$`)
+var chatModPattern = regexp.MustCompile(`(?is)^!(ban|dban|tban|sban|mute|warn)(?:\s+(.*))?$`)
 var telegramBoldPattern = regexp.MustCompile(`\*\*([^*\n][^\n]*?)\*\*`)
 var telegramInlineCodePattern = regexp.MustCompile("`([^`\\n]+)`")
 var telegramMarkdownLinkPattern = regexp.MustCompile(`\[([^\]\n]+)\]\(<?(https?://[^>\s)]+)>?\)`)
@@ -38,7 +38,7 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 	content := strings.TrimSpace(msg.Text)
 
 	// Check for "Ok Garmin" trigger (case insensitive, comma optional)
-	content = b.garminProcessor.ProcessTrigger(content)
+	content = cmd.ExpandGarminCommand(content)
 
 	if noteName := extractTriggeredNoteName(content, b.API.Self.UserName); noteName != "" {
 		if err := b.sendNote(msg.Chat.ID, msg.MessageID, noteName, false); err != nil {
@@ -73,46 +73,56 @@ func (b *Bot) handleMessage(msg *tgbotapi.Message) {
 	}
 
 	if args == "" {
-		usageMap := map[string]string{
-			"ban":  "ban - usage: ban [user] [reason]",
-			"dban": "dban - usage: dban [user] [reason]",
-			"tban": "tban - usage: tban [user] [duration] [reason]",
-			"sban": "sban - usage: sban [user] [reason]",
-			"warn": "warn - usage: warn [user] [reason]",
-		}
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, usageMap[action], "", false, b.Logger)
+		b.reply(msg, cmd.ModerationUsage(action))
 		return
 	}
-
-	var targetID string
-	var commandArgs string
-
-	// Check if this is a reply
-	if msg.ReplyToMessage != nil {
-		// Use the replied-to user as target
-		targetID = extractTelegramUserID(msg, "")
-		// Full args string is the reason
-		commandArgs = args
-	} else {
-		// Normal mode: first arg is target, rest is reason
-		parts := strings.Fields(args)
-		if len(parts) == 0 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Please specify a target user or reply to a message.", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-		if len(parts) > 1 {
-			commandArgs = strings.Join(parts[1:], " ")
-		}
-	}
-
+	targetID, commandArgs := splitTelegramTarget(msg, args)
 	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve target user.", "", false, b.Logger)
+		b.reply(msg, "Could not resolve target user.")
 		return
 	}
 
 	// The shared handler checks the caller's and target's current group status.
-	b.executePrefixCommand(msg.Chat.ID, callerID, action, commandArgs, targetID)
+	b.replyModeration(msg, callerID, action, commandArgs, targetID)
+}
+
+// reply sends plain text that stays in the chat.
+func (b *Bot) reply(msg *tgbotapi.Message, text string) {
+	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, text, "", false, b.Logger)
+}
+
+func (b *Bot) replyHTML(msg *tgbotapi.Message, text string) {
+	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, text, "HTML", false, b.Logger)
+}
+
+// replyModeration applies action. args is a reason, after a duration for timed actions.
+func (b *Bot) replyModeration(msg *tgbotapi.Message, callerID, action, args, targetID string) {
+	duration, reason, err := cmd.ParseModerationArgs(action, args)
+	if err != nil {
+		b.reply(msg, err.Error())
+		return
+	}
+	response, err := cmd.RunModeration(b.Moderation, b.Warn, b.NewBanner(), callerID, action, targetID, duration, reason)
+	if err != nil {
+		b.Logger.Error(action+" failed", zap.Error(err))
+		b.reply(msg, err.Error())
+		return
+	}
+	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, response, b.Logger)
+}
+
+// splitTelegramTarget separates the target from the remaining arguments.
+// A reply targets the replied-to sender, so all of args remains.
+func splitTelegramTarget(msg *tgbotapi.Message, args string) (targetID, rest string) {
+	args = strings.TrimSpace(args)
+	if msg.ReplyToMessage != nil {
+		return extractTelegramUserID(msg, ""), args
+	}
+	parts := strings.Fields(args)
+	if len(parts) == 0 {
+		return "", ""
+	}
+	return extractTelegramUserID(msg, parts[0]), strings.Join(parts[1:], " ")
 }
 
 func (b *Bot) handleCommand(msg *tgbotapi.Message, callerID string) {
@@ -142,10 +152,8 @@ func (b *Bot) handleCommand(msg *tgbotapi.Message, callerID string) {
 		b.tgHandleNotes(msg, stay)
 	case "note":
 		b.tgHandleNote(msg, args, stay)
-	case "addnote":
-		b.tgHandleAddNote(msg, args, callerID)
-	case "editnote":
-		b.tgHandleEditNote(msg, args, callerID)
+	case "addnote", "editnote":
+		b.tgHandleSaveNote(msg, command, args, callerID)
 	case "renamenote":
 		b.tgHandleRenameNote(msg, args, callerID)
 	case "delnote":
@@ -153,24 +161,12 @@ func (b *Bot) handleCommand(msg *tgbotapi.Message, callerID string) {
 	case "version":
 		b.tgHandleVersion(msg, args, stay)
 	case "latest":
-		b.tgHandleLatest(msg, stay)
+		b.tgHandleVersion(msg, "latest", stay)
 	case "actions":
 		b.tgHandleActions(msg, stay)
-	case "ban":
-		b.tgHandleBan(msg, args, callerID)
-	case "dban":
-		b.tgHandleDBan(msg, args, callerID)
-	case "tban":
-		b.tgHandleTBan(msg, args, callerID)
-	case "sban":
-		b.tgHandleSBan(msg, args, callerID)
-	case "mute":
-		b.tgHandleMute(msg, args, callerID)
-	case "warn":
-		b.tgHandleWarn(msg, args, callerID)
-	case "warnings":
-		b.tgHandleWarnings(msg, args)
-	case "warns":
+	case "ban", "dban", "tban", "sban", "mute", "warn":
+		b.tgHandleModeration(msg, command, args, callerID)
+	case "warnings", "warns":
 		b.tgHandleWarnings(msg, args)
 	case "unwarn":
 		b.tgHandleUnwarn(msg, args, callerID)
@@ -231,7 +227,7 @@ func (b *Bot) tgHandleNotes(msg *tgbotapi.Message, stay bool) {
 func (b *Bot) tgHandleNote(msg *tgbotapi.Message, args string, stay bool) {
 	name := strings.TrimSpace(args)
 	if name == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /note [name]", "", false, b.Logger)
+		b.reply(msg, "Usage: /note [name]")
 		return
 	}
 	if err := b.sendNote(msg.Chat.ID, msg.MessageID, name, !stay); err != nil {
@@ -239,38 +235,26 @@ func (b *Bot) tgHandleNote(msg *tgbotapi.Message, args string, stay bool) {
 	}
 }
 
-func (b *Bot) tgHandleAddNote(msg *tgbotapi.Message, args string, callerID string) {
+// tgHandleSaveNote serves /addnote and /editnote.
+func (b *Bot) tgHandleSaveNote(msg *tgbotapi.Message, command, args, callerID string) {
+	verb, done, save := "add", "added", b.Notes.AddNote
+	if command == "editnote" {
+		verb, done, save = "edit", "updated", b.Notes.EditNote
+	}
 	if !b.hasNativeRight(callerID, canChangeInfo) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "You need the Change group info permission to add notes.", "", false, b.Logger)
+		b.reply(msg, fmt.Sprintf("You need the Change group info permission to %s notes.", verb))
 		return
 	}
 	name, shortDesc, content, ok := parseTelegramNoteArgs(args)
 	if !ok {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /addnote name | short description | content", "", false, b.Logger)
+		b.reply(msg, fmt.Sprintf("Usage: /%s name | short description | content", command))
 		return
 	}
-	if err := b.Notes.AddNote(name, shortDesc, content); err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Error: %s", err), "", false, b.Logger)
+	if err := save(name, shortDesc, content); err != nil {
+		b.reply(msg, fmt.Sprintf("Error: %s", err))
 		return
 	}
-	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Note <code>%s</code> added.", html.EscapeString(strings.ToLower(name))), "HTML", false, b.Logger)
-}
-
-func (b *Bot) tgHandleEditNote(msg *tgbotapi.Message, args string, callerID string) {
-	if !b.hasNativeRight(callerID, canChangeInfo) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "You need the Change group info permission to edit notes.", "", false, b.Logger)
-		return
-	}
-	name, shortDesc, content, ok := parseTelegramNoteArgs(args)
-	if !ok {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /editnote name | short description | content", "", false, b.Logger)
-		return
-	}
-	if err := b.Notes.EditNote(name, shortDesc, content); err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Error: %s", err), "", false, b.Logger)
-		return
-	}
-	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Note <code>%s</code> updated.", html.EscapeString(strings.ToLower(name))), "HTML", false, b.Logger)
+	b.replyHTML(msg, fmt.Sprintf("Note <code>%s</code> %s.", html.EscapeString(strings.ToLower(name)), done))
 }
 
 func parseTelegramNoteArgs(args string) (name, shortDesc, content string, ok bool) {
@@ -283,55 +267,42 @@ func parseTelegramNoteArgs(args string) (name, shortDesc, content string, ok boo
 
 func (b *Bot) tgHandleRenameNote(msg *tgbotapi.Message, args string, callerID string) {
 	if !b.hasNativeRight(callerID, canChangeInfo) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "You need the Change group info permission to rename notes.", "", false, b.Logger)
+		b.reply(msg, "You need the Change group info permission to rename notes.")
 		return
 	}
 	parts := strings.Fields(args)
 	if len(parts) != 2 {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /renamenote old_name new_name", "", false, b.Logger)
+		b.reply(msg, "Usage: /renamenote old_name new_name")
 		return
 	}
 	if err := b.Notes.RenameNote(parts[0], parts[1]); err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Error: %s", err), "", false, b.Logger)
+		b.reply(msg, fmt.Sprintf("Error: %s", err))
 		return
 	}
-	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Note <code>%s</code> renamed to <code>%s</code>.", html.EscapeString(strings.ToLower(parts[0])), html.EscapeString(strings.ToLower(parts[1]))), "HTML", false, b.Logger)
+	b.replyHTML(msg, fmt.Sprintf("Note <code>%s</code> renamed to <code>%s</code>.", html.EscapeString(strings.ToLower(parts[0])), html.EscapeString(strings.ToLower(parts[1]))))
 }
 
 func (b *Bot) tgHandleDelNote(msg *tgbotapi.Message, args string, callerID string) {
 	if !b.hasNativeRight(callerID, canChangeInfo) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "You need the Change group info permission to delete notes.", "", false, b.Logger)
+		b.reply(msg, "You need the Change group info permission to delete notes.")
 		return
 	}
 	name := strings.TrimSpace(args)
 	if name == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /delnote [name]", "", false, b.Logger)
+		b.reply(msg, "Usage: /delnote [name]")
 		return
 	}
 	if err := b.Notes.DeleteNote(name); err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Error: %s", err), "", false, b.Logger)
+		b.reply(msg, fmt.Sprintf("Error: %s", err))
 		return
 	}
-	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Note <code>%s</code> deleted.", html.EscapeString(strings.ToLower(name))), "HTML", false, b.Logger)
+	b.replyHTML(msg, fmt.Sprintf("Note <code>%s</code> deleted.", html.EscapeString(strings.ToLower(name))))
 }
 
 func (b *Bot) tgHandleVersion(msg *tgbotapi.Message, args string, stay bool) {
-	tag := strings.TrimSpace(args)
-	if tag == "" {
-		tag = "latest"
-	}
-	text, err := b.Version.GetVersion(context.Background(), tag, true)
+	text, err := b.Version.GetVersion(context.Background(), args, true)
 	if err != nil {
 		b.Logger.Error("version error", zap.Error(err))
-		return
-	}
-	sendEphemeralReply(b.API, msg.Chat.ID, msg.MessageID, text, "HTML", stay, b.Logger)
-}
-
-func (b *Bot) tgHandleLatest(msg *tgbotapi.Message, stay bool) {
-	text, err := b.Version.GetVersion(context.Background(), "latest", true)
-	if err != nil {
-		b.Logger.Error("latest error", zap.Error(err))
 		return
 	}
 	sendEphemeralReply(b.API, msg.Chat.ID, msg.MessageID, text, "HTML", stay, b.Logger)
@@ -346,284 +317,34 @@ func (b *Bot) tgHandleActions(msg *tgbotapi.Message, stay bool) {
 	sendEphemeralReply(b.API, msg.Chat.ID, msg.MessageID, text, "HTML", stay, b.Logger)
 }
 
-func (b *Bot) tgHandleBan(msg *tgbotapi.Message, args string, callerID string) {
+func (b *Bot) tgHandleModeration(msg *tgbotapi.Message, action, args, callerID string) {
 	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
+		b.reply(msg, noRestrictRights)
 		return
 	}
-	parts := strings.Fields(args)
-	var targetID string
-	var reason string
-
-	if msg.ReplyToMessage != nil {
-		targetID = extractTelegramUserID(msg, "")
-		reason = strings.TrimSpace(args)
-	} else {
-		if len(parts) == 0 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "ban - usage: ban [user] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-		if len(parts) > 1 {
-			reason = strings.Join(parts[1:], " ")
-		}
-	}
-
-	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
-		return
-	}
-	if reason == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "ban - usage: ban [user] [reason]", "", false, b.Logger)
-		return
-	}
-	banner := b.newBanner()
-	resp, _, err := b.Moderation.Ban(banner, callerID, targetID, reason)
-	if err != nil {
-		b.Logger.Error("ban failed", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, err.Error(), "", false, b.Logger)
-		return
-	}
-	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
-}
-
-func (b *Bot) tgHandleDBan(msg *tgbotapi.Message, args string, callerID string) {
-	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
-		return
-	}
-	parts := strings.Fields(args)
-	var targetID string
-	var reason string
-
-	if msg.ReplyToMessage != nil {
-		targetID = extractTelegramUserID(msg, "")
-		reason = strings.TrimSpace(args)
-	} else {
-		if len(parts) == 0 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "dban - usage: dban [user] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-		if len(parts) > 1 {
-			reason = strings.Join(parts[1:], " ")
-		}
-	}
-
-	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
-		return
-	}
-	if reason == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "dban - usage: dban [user] [reason]", "", false, b.Logger)
-		return
-	}
-	banner := b.newBanner()
-	resp, _, err := b.Moderation.DBan(banner, callerID, targetID, reason)
-	if err != nil {
-		b.Logger.Error("dban failed", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, err.Error(), "", false, b.Logger)
-		return
-	}
-	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
-}
-
-func (b *Bot) tgHandleTBan(msg *tgbotapi.Message, args string, callerID string) {
-	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
-		return
-	}
-	parts := strings.Fields(args)
-	var targetID string
-
-	if msg.ReplyToMessage != nil {
-		if len(parts) < 2 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "tban - usage: tban [user] [duration] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, "")
-	} else {
-		if len(parts) < 2 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "tban - usage: tban [user] [duration] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-	}
-
-	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
-		return
-	}
-	durationStr, reason, ok := timedModerationArgs(parts, msg.ReplyToMessage != nil)
-	if !ok {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "tban - usage: tban [user] [duration] [reason]", "", false, b.Logger)
-		return
-	}
-	dur, err := util.ParseDuration(durationStr)
-	if err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Invalid duration: %s", err), "", false, b.Logger)
-		return
-	}
-	banner := b.newBanner()
-	resp, _, err := b.Moderation.TBan(banner, callerID, targetID, dur, reason)
-	if err != nil {
-		b.Logger.Error("tban failed", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, err.Error(), "", false, b.Logger)
-		return
-	}
-	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
-}
-
-func (b *Bot) tgHandleSBan(msg *tgbotapi.Message, args string, callerID string) {
-	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
-		return
-	}
-	parts := strings.Fields(args)
-	var targetID string
-	var reason string
-
-	if msg.ReplyToMessage != nil {
-		targetID = extractTelegramUserID(msg, "")
-		reason = strings.TrimSpace(args)
-	} else {
-		if len(parts) == 0 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "sban - usage: sban [user] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-		if len(parts) > 1 {
-			reason = strings.Join(parts[1:], " ")
-		}
-	}
-
-	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
-		return
-	}
-	if reason == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "sban - usage: sban [user] [reason]", "", false, b.Logger)
-		return
-	}
-	banner := b.newBanner()
-	resp, _, err := b.Moderation.SBan(banner, callerID, targetID, reason)
-	if err != nil {
-		b.Logger.Error("sban failed", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, err.Error(), "", false, b.Logger)
-		return
-	}
-	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
-}
-
-func (b *Bot) tgHandleMute(msg *tgbotapi.Message, args string, callerID string) {
-	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
-		return
-	}
-	parts := strings.Fields(args)
-	var targetID string
-	var reason string
-
-	if msg.ReplyToMessage != nil {
-		if len(parts) < 2 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "mute - usage: mute [user] [duration] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, "")
-	} else {
-		if len(parts) < 2 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "mute - usage: mute [user] [duration] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-	}
-
-	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
-		return
-	}
-	durationStr, reason, ok := timedModerationArgs(parts, msg.ReplyToMessage != nil)
-	if !ok {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "mute - usage: mute [user] [duration] [reason]", "", false, b.Logger)
-		return
-	}
-	dur, err := util.ParseDuration(durationStr)
-	if err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Invalid duration: %s", err), "", false, b.Logger)
-		return
-	}
-	banner := b.newBanner()
-	resp, _, err := b.Moderation.Mute(banner, callerID, targetID, dur, reason)
-	if err != nil {
-		b.Logger.Error("mute failed", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, err.Error(), "", false, b.Logger)
-		return
-	}
-	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
-}
-
-func (b *Bot) tgHandleWarn(msg *tgbotapi.Message, args string, callerID string) {
-	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
-		return
-	}
-	parts := strings.Fields(args)
-
-	// Support two forms:
-	// 1) Reply + /warn [reason...]  -> target is reply user, reason is whole args
-	// 2) /warn [user] [reason...]  -> target from first arg, reason from the rest
-	var targetID string
-	var reason string
-
-	if msg.ReplyToMessage != nil {
-		targetID = extractTelegramUserID(msg, "")
-		reason = strings.TrimSpace(args)
-	} else {
-		if len(parts) == 0 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "warn - usage: warn [user] [reason]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-		if len(parts) > 1 {
-			reason = strings.Join(parts[1:], " ")
-		}
-	}
-
-	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
-		return
-	}
-	if reason == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "warn - usage: warn [user] [reason]", "", false, b.Logger)
-		return
-	}
-	banner := b.newBanner()
-	resp, extras, _, err := b.Warn.Warn(banner, callerID, targetID, reason)
-	if err != nil {
-		b.Logger.Error("warn failed", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, err.Error(), "", false, b.Logger)
-		return
-	}
-	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
-	for _, extra := range extras {
-		reply := tgbotapi.NewMessage(msg.Chat.ID, extra)
-		reply.DisableWebPagePreview = true
-		b.API.Send(reply)
+	targetID, rest := splitTelegramTarget(msg, args)
+	switch {
+	case targetID == "" && (msg.ReplyToMessage != nil || strings.TrimSpace(args) != ""):
+		b.reply(msg, "Could not resolve user.")
+	case rest == "":
+		b.reply(msg, cmd.ModerationUsage(action))
+	default:
+		b.replyModeration(msg, callerID, action, rest, targetID)
 	}
 }
 
 func (b *Bot) tgHandleWarnings(msg *tgbotapi.Message, args string) {
 	parts := strings.Fields(args)
 	if len(parts) == 0 {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /warnings [user]", "", false, b.Logger)
+		b.reply(msg, "Usage: /warnings [user]")
 		return
 	}
 	targetID := extractTelegramUserID(msg, parts[0])
 	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
+		b.reply(msg, "Could not resolve user.")
 		return
 	}
-	banner := b.newBanner()
+	banner := b.NewBanner()
 	resp, err := b.Warn.Warnings(banner, targetID)
 	if err != nil {
 		b.Logger.Error("warnings error", zap.Error(err))
@@ -634,46 +355,32 @@ func (b *Bot) tgHandleWarnings(msg *tgbotapi.Message, args string) {
 
 func (b *Bot) tgHandleUnwarn(msg *tgbotapi.Message, args string, callerID string) {
 	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
+		b.reply(msg, noRestrictRights)
 		return
 	}
-	parts := strings.Fields(args)
-
-	var targetID string
-	var index int
-	var err error
-
+	usage := "Usage: /unwarn [user] [id]"
 	if msg.ReplyToMessage != nil {
-		// Reply form: /unwarn [id] (user extracted from reply)
-		if len(parts) < 1 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: reply to a message and use /unwarn [id]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, "")
-		index, err = strconv.Atoi(parts[0])
-	} else {
-		// Normal form: /unwarn [user] [id]
-		if len(parts) < 2 {
-			sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Usage: /unwarn [user] [id]", "", false, b.Logger)
-			return
-		}
-		targetID = extractTelegramUserID(msg, parts[0])
-		index, err = strconv.Atoi(parts[1])
+		usage = "Usage: reply to a message and use /unwarn [id]"
 	}
-
+	targetID, rest := splitTelegramTarget(msg, args)
+	if rest == "" {
+		b.reply(msg, usage)
+		return
+	}
 	if targetID == "" {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
+		b.reply(msg, "Could not resolve user.")
 		return
 	}
+	index, err := strconv.Atoi(strings.Fields(rest)[0])
 	if err != nil {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Invalid warning index.", "", false, b.Logger)
+		b.reply(msg, "Invalid warning index.")
 		return
 	}
-	banner := b.newBanner()
+	banner := b.NewBanner()
 	resp, _, err := b.Warn.Unwarn("telegram", callerID, targetID, index, banner)
 	if err != nil {
 		b.Logger.Error("unwarn error", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Error: %s", err), "", false, b.Logger)
+		b.reply(msg, fmt.Sprintf("Error: %s", err))
 		return
 	}
 	sendPublicModerationReply(b.API, msg.Chat.ID, msg.MessageID, resp, b.Logger)
@@ -681,7 +388,7 @@ func (b *Bot) tgHandleUnwarn(msg *tgbotapi.Message, args string, callerID string
 
 func (b *Bot) tgHandleDehoist(msg *tgbotapi.Message, args string, callerID string) {
 	if !b.hasNativeRight(callerID, canRestrictMembers) {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, noRestrictRights, "", false, b.Logger)
+		b.reply(msg, noRestrictRights)
 		return
 	}
 
@@ -693,17 +400,17 @@ func (b *Bot) tgHandleDehoist(msg *tgbotapi.Message, args string, callerID strin
 			dry = true
 		} else if targetID == "" {
 			if targetID = extractTelegramUserID(msg, p); targetID == "" {
-				sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Could not resolve user.", "", false, b.Logger)
+				b.reply(msg, "Could not resolve user.")
 				return
 			}
 		}
 	}
 
-	banner := b.newBanner()
+	banner := b.NewBanner()
 	resp, err := b.Moderation.Dehoist(banner, callerID, targetID, dry)
 	if err != nil {
 		b.Logger.Error("dehoist error", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, fmt.Sprintf("Error: %s", err), "", false, b.Logger)
+		b.reply(msg, fmt.Sprintf("Error: %s", err))
 		return
 	}
 
@@ -717,21 +424,17 @@ func (b *Bot) tgHandleDehoist(msg *tgbotapi.Message, args string, callerID strin
 		return
 	}
 
-	if dry {
-		sendEphemeralReply(b.API, msg.Chat.ID, msg.MessageID, resp, "", false, b.Logger)
-	} else {
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, resp, "", false, b.Logger)
-	}
+	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, resp, "", dry, b.Logger)
 }
 
 func (b *Bot) tgHandlePing(msg *tgbotapi.Message) {
 	text, err := b.Ping.Ping()
 	if err != nil {
 		b.Logger.Error("ping error", zap.Error(err))
-		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Error checking ping.", "", false, b.Logger)
+		b.reply(msg, "Error checking ping.")
 		return
 	}
-	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, formatTelegramNoteHTML(text), "HTML", false, b.Logger)
+	b.replyHTML(msg, formatTelegramNoteHTML(text))
 }
 
 // extractTelegramUserID resolves a moderation target. A reply targets the
@@ -788,18 +491,6 @@ func telegramArgumentOffset(text, token string) (int, bool) {
 	return 0, false
 }
 
-func timedModerationArgs(parts []string, isReply bool) (durationStr string, reason string, ok bool) {
-	durationIndex := 1
-	if isReply {
-		durationIndex = 0
-	}
-	if len(parts) <= durationIndex+1 {
-		return "", "", false
-	}
-
-	return parts[durationIndex], strings.Join(parts[durationIndex+1:], " "), true
-}
-
 // telegramSenderID returns the real user who sent msg, or "" when the sender
 // cannot be attributed: anonymous admins and channels post as a sender chat,
 // and bots never act with group rights.
@@ -815,7 +506,7 @@ const noRestrictRights = "You need the Ban users permission in this group."
 // hasNativeRight checks userID's current rights in the configured group.
 // Lookup failures, unattributed senders and non-admin statuses all deny.
 func (b *Bot) hasNativeRight(userID string, right func(tgbotapi.ChatMember) bool) bool {
-	member, err := b.newBanner().member(userID)
+	member, err := b.NewBanner().member(userID)
 	if err != nil {
 		b.Logger.Warn("telegram permission check failed", zap.String("user", userID), zap.Error(err))
 		return false

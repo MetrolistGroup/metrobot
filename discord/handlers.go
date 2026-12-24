@@ -21,7 +21,7 @@ import (
 	"go.uber.org/zap"
 )
 
-var chatModPattern = regexp.MustCompile(`(?i)^!(ban|dban|tban|sban|kick|mute|timeout|warn)(?:\s+(.*))?$`)
+var chatModPattern = regexp.MustCompile(`(?is)^!(ban|dban|tban|sban|kick|mute|timeout|warn)(?:\s+(.*))?$`)
 
 var newMemberDehoistDelays = []time.Duration{
 	2 * time.Second,
@@ -85,10 +85,8 @@ func (b *Bot) onInteractionCreate(s *bot.Client, i *events.ApplicationCommandInt
 		b.handleNotes(s, i)
 	case "note":
 		b.handleNote(s, i, opts, callerID, stay)
-	case "addnote":
-		b.handleAddNote(s, i, opts, callerID)
-	case "editnote":
-		b.handleEditNote(s, i, opts, callerID)
+	case "addnote", "editnote":
+		b.handleSaveNote(s, i, data.CommandName(), opts, callerID)
 	case "renamenote":
 		b.handleRenameNote(s, i, opts, callerID)
 	case "delnote":
@@ -99,20 +97,8 @@ func (b *Bot) onInteractionCreate(s *bot.Client, i *events.ApplicationCommandInt
 		b.handleLatest(s, i, stay)
 	case "actions":
 		b.handleActions(s, i, stay)
-	case "ban":
-		b.handleBan(s, i, opts, callerID)
-	case "dban":
-		b.handleDBan(s, i, opts, callerID)
-	case "tban":
-		b.handleTBan(s, i, opts, callerID)
-	case "sban":
-		b.handleSBan(s, i, opts, callerID)
-	case "kick":
-		b.handleKick(s, i, opts, callerID)
-	case "mute", "timeout":
-		b.handleMute(s, i, opts, callerID)
-	case "warn":
-		b.handleWarn(s, i, opts, callerID)
+	case "ban", "dban", "tban", "sban", "kick", "mute", "timeout", "warn":
+		b.handleModeration(s, i, data.CommandName(), opts, callerID)
 	case "warnings":
 		b.handleWarnings(s, i, opts)
 	case "unwarn":
@@ -225,7 +211,7 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 	}
 
 	// Check for "Ok Garmin" trigger (case insensitive, comma optional)
-	content = b.garminProcessor.ProcessTrigger(content)
+	content = cmd.ExpandGarminCommand(content)
 
 	if noteName := extractNoteName(content); noteName != "" {
 		note, err := b.Notes.GetNoteDocument(noteName)
@@ -276,17 +262,7 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 	}
 
 	if args == "" {
-		usageMap := map[string]string{
-			"ban":     "ban - usage: ban [user] [reason]",
-			"dban":    "dban - usage: dban [user] [reason]",
-			"tban":    "tban - usage: tban [user] [duration] [reason]",
-			"sban":    "sban - usage: sban [user] [reason]",
-			"kick":    "kick - usage: kick [user] [reason]",
-			"mute":    "mute - usage: mute [user] [duration] [reason]",
-			"timeout": "timeout - usage: timeout [user] [duration] [reason]",
-			"warn":    "warn - usage: warn [user] [reason]",
-		}
-		sendReply(s, m.ChannelID.String(), m.ID.String(), usageMap[action], false, b.Logger)
+		sendReply(s, m.ChannelID.String(), m.ID.String(), cmd.ModerationUsage(action), false, b.Logger)
 		return
 	}
 
@@ -302,14 +278,8 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 	} else {
 		// Normal mode: first arg is target, rest is reason
 		parts := strings.Fields(args)
-		if len(parts) == 0 {
-			sendReply(s, m.ChannelID.String(), m.ID.String(), "Please specify a target user or reply to a message.", false, b.Logger)
-			return
-		}
 		targetID = extractUserID(parts[0])
-		if len(parts) > 1 {
-			commandArgs = strings.Join(parts[1:], " ")
-		}
+		commandArgs = strings.Join(parts[1:], " ")
 	}
 
 	if targetID == "" {
@@ -474,7 +444,7 @@ func (b *Bot) handleNote(s *bot.Client, i *events.ApplicationCommandInteractionC
 			respondEphemeral(s, i, "Both short_desc and content are required when adding a note.")
 			return
 		}
-		b.handleAddNote(s, i, opts, callerID)
+		b.handleSaveNote(s, i, "addnote", opts, callerID)
 		return
 	}
 
@@ -533,29 +503,21 @@ func (b *Bot) handleNote(s *bot.Client, i *events.ApplicationCommandInteractionC
 	b.respondNote(s, i, name, note.Render(), !stay)
 }
 
-func (b *Bot) handleAddNote(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	b.respondDeferredText(s, i, false, "addnote failed", "Error adding note.", func() (string, error) {
+// handleSaveNote serves /addnote and /editnote.
+func (b *Bot) handleSaveNote(s *bot.Client, i *events.ApplicationCommandInteractionCreate, command string, opts map[string]discord.SlashCommandOption, callerID string) {
+	failure, done, save := "Error adding note", "added", b.Notes.AddNote
+	if command == "editnote" {
+		failure, done, save = "Error editing note", "updated", b.Notes.EditNote
+	}
+	b.respondDeferredText(s, i, false, command+" failed", failure+".", func() (string, error) {
 		if err := b.bannerFor(s).HasPermission(callerID, "notes"); err != nil {
 			return "", err
 		}
 		name := opts["name"].String()
-		if err := b.Notes.AddNote(name, opts["short_desc"].String(), opts["content"].String()); err != nil {
-			return fmt.Sprintf("Error adding note: %s", err), nil
+		if err := save(name, opts["short_desc"].String(), opts["content"].String()); err != nil {
+			return fmt.Sprintf("%s: %s", failure, err), nil
 		}
-		return fmt.Sprintf("Note `%s` added.", strings.ToLower(name)), nil
-	})
-}
-
-func (b *Bot) handleEditNote(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	b.respondDeferredText(s, i, false, "editnote failed", "Error editing note.", func() (string, error) {
-		if err := b.bannerFor(s).HasPermission(callerID, "notes"); err != nil {
-			return "", err
-		}
-		name := opts["name"].String()
-		if err := b.Notes.EditNote(name, opts["short_desc"].String(), opts["content"].String()); err != nil {
-			return fmt.Sprintf("Error editing note: %s", err), nil
-		}
-		return fmt.Sprintf("Note `%s` updated.", strings.ToLower(name)), nil
+		return fmt.Sprintf("Note `%s` %s.", strings.ToLower(name), done), nil
 	})
 }
 
@@ -586,125 +548,48 @@ func (b *Bot) handleDelNote(s *bot.Client, i *events.ApplicationCommandInteracti
 }
 
 func (b *Bot) handleVersion(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, stay bool) {
-	tag := "latest"
-	if opt, ok := opts["version"]; ok {
-		tag = opt.String()
-	}
-
-	b.respondDeferredText(s, i, !stay, "version error", "Error fetching version info.", func() (string, error) {
-		if stay {
-			if err := b.bannerFor(s).HasChannelPermission(i.User().ID.String(), "stay", i.Channel().ID()); err != nil {
-				return "", err
-			}
-		}
-		return b.Version.GetVersion(context.Background(), tag, false)
+	b.respondStayable(s, i, stay, "version error", "Error fetching version info.", func() (string, error) {
+		return b.Version.GetVersion(context.Background(), getOptString(opts, "version"), false)
 	})
 }
 
 func (b *Bot) handleLatest(s *bot.Client, i *events.ApplicationCommandInteractionCreate, stay bool) {
-	b.respondDeferredText(s, i, !stay, "latest error", "Error fetching latest version.", func() (string, error) {
-		if stay {
-			if err := b.bannerFor(s).HasChannelPermission(i.User().ID.String(), "stay", i.Channel().ID()); err != nil {
-				return "", err
-			}
-		}
+	b.respondStayable(s, i, stay, "latest error", "Error fetching latest version.", func() (string, error) {
 		return b.Version.GetVersion(context.Background(), "latest", false)
 	})
 }
 
 func (b *Bot) handleActions(s *bot.Client, i *events.ApplicationCommandInteractionCreate, stay bool) {
-	b.respondDeferredText(s, i, !stay, "actions error", "Error fetching actions status.", func() (string, error) {
+	b.respondStayable(s, i, stay, "actions error", "Error fetching actions status.", func() (string, error) {
+		return b.Actions.GetActions(context.Background(), false)
+	})
+}
+
+// respondStayable answers privately unless a caller allowed to post here asked the reply to stay.
+func (b *Bot) respondStayable(s *bot.Client, i *events.ApplicationCommandInteractionCreate, stay bool, logMessage, errorText string, work func() (string, error)) {
+	b.respondDeferredText(s, i, !stay, logMessage, errorText, func() (string, error) {
 		if stay {
 			if err := b.bannerFor(s).HasChannelPermission(i.User().ID.String(), "stay", i.Channel().ID()); err != nil {
 				return "", err
 			}
 		}
-		return b.Actions.GetActions(context.Background(), false)
+		return work()
 	})
 }
 
-func (b *Bot) handleBan(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
+func (b *Bot) handleModeration(s *bot.Client, i *events.ApplicationCommandInteractionCreate, action string, opts map[string]discord.SlashCommandOption, callerID string) {
+	targetID := opts["user"].Snowflake().String()
 	reason := getOptString(opts, "reason")
-	b.respondDeferredText(s, i, false, "ban failed", "Error executing ban.", func() (string, error) {
-		resp, _, err := b.Moderation.Ban(b.bannerFor(s), callerID, targetUser.String(), reason)
-		return resp, err
-	})
-}
-
-func (b *Bot) handleDBan(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
-	reason := getOptString(opts, "reason")
-	b.respondDeferredText(s, i, false, "dban failed", "Error executing dban.", func() (string, error) {
-		resp, _, err := b.Moderation.DBan(b.bannerFor(s), callerID, targetUser.String(), reason)
-		return resp, err
-	})
-}
-
-func (b *Bot) handleTBan(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
-	durationStr := opts["duration"].String()
-	reason := getOptString(opts, "reason")
-
-	dur, err := util.ParseDuration(durationStr)
-	if err != nil {
-		respondEphemeral(s, i, fmt.Sprintf("Invalid duration: %s", err))
-		return
-	}
-
-	b.respondDeferredText(s, i, false, "tban failed", "Error executing tban.", func() (string, error) {
-		resp, _, err := b.Moderation.TBan(b.bannerFor(s), callerID, targetUser.String(), dur, reason)
-		return resp, err
-	})
-}
-
-func (b *Bot) handleSBan(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
-	reason := getOptString(opts, "reason")
-	b.respondDeferredText(s, i, false, "sban failed", "Error executing sban.", func() (string, error) {
-		resp, _, err := b.Moderation.SBan(b.bannerFor(s), callerID, targetUser.String(), reason)
-		return resp, err
-	})
-}
-
-func (b *Bot) handleKick(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
-	reason := getOptString(opts, "reason")
-
-	b.respondDeferredText(s, i, false, "kick failed", "Error executing kick.", func() (string, error) {
-		resp, _, err := b.Moderation.Kick(b.bannerFor(s), callerID, targetUser.String(), reason)
-		return resp, err
-	})
-}
-
-func (b *Bot) handleMute(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
-	durationStr := opts["duration"].String()
-	reason := getOptString(opts, "reason")
-
-	dur, err := util.ParseDuration(durationStr)
-	if err != nil {
-		respondEphemeral(s, i, fmt.Sprintf("Invalid duration: %s", err))
-		return
-	}
-
-	b.respondDeferredText(s, i, false, "mute failed", "Error executing mute.", func() (string, error) {
-		resp, _, err := b.Moderation.Mute(b.bannerFor(s), callerID, targetUser.String(), dur, reason)
-		return resp, err
-	})
-}
-
-func (b *Bot) handleWarn(s *bot.Client, i *events.ApplicationCommandInteractionCreate, opts map[string]discord.SlashCommandOption, callerID string) {
-	targetUser := opts["user"].Snowflake()
-	reason := getOptString(opts, "reason")
-	b.respondDeferredText(s, i, false, "warn failed", "Error executing warn.", func() (string, error) {
-		resp, extras, _, err := b.Warn.Warn(b.bannerFor(s), callerID, targetUser.String(), reason)
-		if err == nil {
-			for _, extra := range extras {
-				s.Rest.CreateMessage(i.Channel().ID(), *noPingMessage(suppressDiscordEmbeds(extra)))
-			}
+	var duration time.Duration
+	if opt, ok := opts["duration"]; ok {
+		var err error
+		if duration, err = util.ParseDuration(opt.String()); err != nil {
+			respondEphemeral(s, i, fmt.Sprintf("Invalid duration: %s", err))
+			return
 		}
-		return resp, err
+	}
+	b.respondDeferredText(s, i, false, action+" failed", "Error executing "+action+".", func() (string, error) {
+		return cmd.RunModeration(b.Moderation, b.Warn, b.bannerFor(s), callerID, action, targetID, duration, reason)
 	})
 }
 
@@ -984,33 +869,28 @@ func (b *Bot) handlePurge(s *bot.Client, i *events.ApplicationCommandInteraction
 		return
 	}
 
-	var count int = 0
+	count := 0
 	if opt, ok := opts["count"]; ok {
-		count = opt.Int()
+		count = min(opt.Int(), 100)
 	}
-
-	if count > 0 {
-		// Delete last N messages
-		if count > 100 {
-			count = 100
-		}
-
-		msgs, err := s.Rest.GetMessages(i.Channel().ID(), 0, 0, 0, int(count))
-		if err != nil {
-			b.Logger.Error("failed to get messages for purge", zap.Error(err))
-			editDeferredResponse(s, i, "Error fetching messages.")
-			return
-		}
-
-		deleted, failed := b.purgeMessages(s, i.Channel().ID(), msgs)
-		resp := fmt.Sprintf("Deleted %d messages.", deleted)
-		if failed > 0 {
-			resp += fmt.Sprintf(" Could not delete %d.", failed)
-		}
-		editDeferredResponse(s, i, resp)
-	} else {
+	if count <= 0 {
 		_ = editDeferredResponse(s, i, "Please provide a count to purge.")
+		return
 	}
+
+	msgs, err := s.Rest.GetMessages(i.Channel().ID(), 0, 0, 0, count)
+	if err != nil {
+		b.Logger.Error("failed to get messages for purge", zap.Error(err))
+		_ = editDeferredResponse(s, i, "Error fetching messages.")
+		return
+	}
+
+	deleted, failed := b.purgeMessages(s, i.Channel().ID(), msgs)
+	resp := fmt.Sprintf("Deleted %d messages.", deleted)
+	if failed > 0 {
+		resp += fmt.Sprintf(" Could not delete %d.", failed)
+	}
+	_ = editDeferredResponse(s, i, resp)
 }
 
 // purgeBulkMaxAge is Discord's age limit for bulk deletion, less an hour of margin.

@@ -32,7 +32,7 @@ type PlatformBanner interface {
 	CanManageMember(callerID, targetID, action string) error
 	Ban(userID, reason string) error
 	Unban(userID string) error
-	DeleteMessages(userID string) error
+	BanAndDeleteMessages(userID, reason string) error
 	Restrict(userID string, untilDate int64) error
 	Unrestrict(userID string) error
 	SetNickname(userID, nickname string) error
@@ -64,10 +64,6 @@ type ModerationHandler struct {
 
 type TimerScheduler interface {
 	AddTimer(id string, duration time.Duration, cleanupCallback func())
-}
-
-type messageDeletingBanner interface {
-	BanAndDeleteMessages(userID, reason string) error
 }
 
 type kickingBanner interface {
@@ -137,8 +133,7 @@ func (h *ModerationHandler) Ban(banner PlatformBanner, callerID, targetID, reaso
 
 	c, note := recordModeration(h.DB, h.CaseHandler, banner, callerID, targetID, "ban", reason)
 
-	reasonText := " Reason: " + formatUserText(banner, reason)
-	return fmt.Sprintf("%s has been permanently banned.%s%s", formatUserRef(banner, targetID), reasonText, note), c, nil
+	return fmt.Sprintf("%s has been permanently banned. Reason: %s%s", formatUserRef(banner, targetID), formatUserText(banner, reason), note), c, nil
 }
 
 func (h *ModerationHandler) DBan(banner PlatformBanner, callerID, targetID, reason string) (string, *db.Case, error) {
@@ -147,29 +142,16 @@ func (h *ModerationHandler) DBan(banner PlatformBanner, callerID, targetID, reas
 	}
 
 	unlock := h.lockTarget(banner, targetID)
-	if deletingBanner, ok := banner.(messageDeletingBanner); ok {
-		if err := deletingBanner.BanAndDeleteMessages(targetID, reason); err != nil {
-			unlock()
-			return "", nil, fmt.Errorf("banning user and deleting messages: %w", err)
-		}
-	} else {
-		if err := banner.DeleteMessages(targetID); err != nil {
-			unlock()
-			return "", nil, fmt.Errorf("deleting messages: %w", err)
-		}
-
-		if err := banner.Ban(targetID, reason); err != nil {
-			unlock()
-			return "", nil, fmt.Errorf("banning user: %w", err)
-		}
+	if err := banner.BanAndDeleteMessages(targetID, reason); err != nil {
+		unlock()
+		return "", nil, fmt.Errorf("banning user and deleting messages: %w", err)
 	}
 	h.clearTimedBans(banner, targetID)
 	unlock()
 
 	c, note := recordModeration(h.DB, h.CaseHandler, banner, callerID, targetID, "dban", reason)
 
-	reasonText := " Reason: " + formatUserText(banner, reason)
-	return fmt.Sprintf("%s has been banned and their messages deleted.%s%s", formatUserRef(banner, targetID), reasonText, note), c, nil
+	return fmt.Sprintf("%s has been banned and their messages deleted. Reason: %s%s", formatUserRef(banner, targetID), formatUserText(banner, reason), note), c, nil
 }
 
 func (h *ModerationHandler) TBan(banner PlatformBanner, callerID, targetID string, duration time.Duration, reason string) (string, *db.Case, error) {
@@ -202,8 +184,7 @@ func (h *ModerationHandler) TBan(banner PlatformBanner, callerID, targetID strin
 
 	c, note := recordModeration(h.DB, h.CaseHandler, banner, callerID, targetID, "tban", reason)
 
-	reasonText := " Reason: " + formatUserText(banner, reason)
-	return fmt.Sprintf("%s has been banned for %s.%s%s", formatUserRef(banner, targetID), util.FormatDuration(duration), reasonText, note), c, nil
+	return fmt.Sprintf("%s has been banned for %s. Reason: %s%s", formatUserRef(banner, targetID), util.FormatDuration(duration), formatUserText(banner, reason), note), c, nil
 }
 
 func (h *ModerationHandler) Kick(banner PlatformBanner, callerID, targetID, reason string) (string, *db.Case, error) {
@@ -232,14 +213,9 @@ func (h *ModerationHandler) SBan(banner PlatformBanner, callerID, targetID, reas
 	banner.DMUser(targetID, fmt.Sprintf("You have been softbanned from Metrolist. Reason: %s", reason))
 
 	unlock := h.lockTarget(banner, targetID)
-	if deletingBanner, ok := banner.(messageDeletingBanner); ok {
-		if err := deletingBanner.BanAndDeleteMessages(targetID, reason); err != nil {
-			unlock()
-			return "", nil, fmt.Errorf("banning user and deleting messages: %w", err)
-		}
-	} else if err := banner.Ban(targetID, reason); err != nil {
+	if err := banner.BanAndDeleteMessages(targetID, reason); err != nil {
 		unlock()
-		return "", nil, fmt.Errorf("banning user: %w", err)
+		return "", nil, fmt.Errorf("banning user and deleting messages: %w", err)
 	}
 	if err := banner.Unban(targetID); err != nil {
 		unlock()
@@ -251,8 +227,7 @@ func (h *ModerationHandler) SBan(banner PlatformBanner, callerID, targetID, reas
 
 	c, note := recordModeration(h.DB, h.CaseHandler, banner, callerID, targetID, "sban", reason)
 
-	reasonText := " Reason: " + formatUserText(banner, reason)
-	return fmt.Sprintf("%s has been softbanned.%s%s", formatUserRef(banner, targetID), reasonText, note), c, nil
+	return fmt.Sprintf("%s has been softbanned. Reason: %s%s", formatUserRef(banner, targetID), formatUserText(banner, reason), note), c, nil
 }
 
 func (h *ModerationHandler) Mute(banner PlatformBanner, callerID, targetID string, duration time.Duration, reason string) (string, *db.Case, error) {
@@ -269,8 +244,7 @@ func (h *ModerationHandler) Mute(banner PlatformBanner, callerID, targetID strin
 
 	c, note := recordModeration(h.DB, h.CaseHandler, banner, callerID, targetID, "mute", reason)
 
-	reasonText := " Reason: " + formatUserText(banner, reason)
-	return fmt.Sprintf("%s has been muted for %s.%s%s", formatUserRef(banner, targetID), util.FormatDuration(duration), reasonText, note), c, nil
+	return fmt.Sprintf("%s has been muted for %s. Reason: %s%s", formatUserRef(banner, targetID), util.FormatDuration(duration), formatUserText(banner, reason), note), c, nil
 }
 
 // TimeoutAtLeast restricts the target for duration as a stored, expiring mute

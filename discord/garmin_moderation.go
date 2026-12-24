@@ -22,7 +22,7 @@ func (b *Bot) warnGarminUser(s *bot.Client, m *discord.Message, reason string) (
 	if reason == "" || utf8.RuneCountInString(reason) > 512 {
 		return false, fmt.Errorf("a warning reason of 1 to 512 characters is required")
 	}
-	response, _, _, err := b.Warn.WarnAutomatic(b.bannerFor(s), discordBotUserID(s).String(), m.Author.ID.String(), reason)
+	response, _, err := b.Warn.WarnAutomatic(b.bannerFor(s), discordBotUserID(s).String(), m.Author.ID.String(), reason)
 	if err != nil {
 		return false, err
 	}

@@ -2,17 +2,16 @@ package cmd
 
 import "testing"
 
-func TestProcessTriggerSupportsModeratorCommands(t *testing.T) {
-	processor := NewGarminProcessor()
+func TestExpandGarminCommandSupportsModeratorCommands(t *testing.T) {
 	for _, command := range []string{"mute", "timeout", "kick", "sban"} {
 		input := "ok garmin " + command + " @someone 1m reason"
-		if got := processor.ProcessTrigger(input); got != "!"+command+" @someone 1m reason" {
-			t.Errorf("ProcessTrigger(%q) = %q", input, got)
+		if got := ExpandGarminCommand(input); got != "!"+command+" @someone 1m reason" {
+			t.Errorf("ExpandGarminCommand(%q) = %q", input, got)
 		}
 	}
 	input := "france modération mute @someone 1m reason"
-	if got := processor.ProcessTrigger(input); got != "!mute @someone 1m reason" {
-		t.Errorf("ProcessTrigger(%q) = %q", input, got)
+	if got := ExpandGarminCommand(input); got != "!mute @someone 1m reason" {
+		t.Errorf("ExpandGarminCommand(%q) = %q", input, got)
 	}
 }
 
