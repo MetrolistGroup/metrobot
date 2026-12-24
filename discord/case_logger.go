@@ -3,6 +3,8 @@ package discord
 import (
 	"fmt"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/MetrolistGroup/metrobot/db"
 	"github.com/disgoorg/disgo/bot"
@@ -98,10 +100,10 @@ func getCaseColor(actionType string) int {
 	}
 }
 
-// capitalize capitalizes the first letter of a string
 func capitalize(s string) string {
-	if s == "" {
+	first, size := utf8.DecodeRuneInString(s)
+	if size == 0 {
 		return s
 	}
-	return string(s[0]-32) + s[1:]
+	return string(unicode.ToUpper(first)) + s[size:]
 }

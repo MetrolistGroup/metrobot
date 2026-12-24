@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -707,7 +708,7 @@ func (b *Bot) tgHandleDehoist(msg *tgbotapi.Message, args string, callerID strin
 	}
 
 	if dry && len(resp) > 4096 {
-		chunks := chunkString(resp, 4096)
+		chunks := util.ChunkText(resp, 4096)
 		uid, _ := strconv.ParseInt(callerID, 10, 64)
 		for _, chunk := range chunks {
 			dmUser(b.API, uid, chunk)
@@ -730,7 +731,7 @@ func (b *Bot) tgHandlePing(msg *tgbotapi.Message) {
 		sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, "Error checking ping.", "", false, b.Logger)
 		return
 	}
-	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, text, "", false, b.Logger)
+	sendPublicReply(b.API, msg.Chat.ID, msg.MessageID, formatTelegramNoteHTML(text), "HTML", false, b.Logger)
 }
 
 // extractTelegramUserID resolves a moderation target. A reply targets the
@@ -797,24 +798,6 @@ func timedModerationArgs(parts []string, isReply bool) (durationStr string, reas
 	}
 
 	return parts[durationIndex], strings.Join(parts[durationIndex+1:], " "), true
-}
-
-func chunkString(s string, maxLen int) []string {
-	var chunks []string
-	for len(s) > 0 {
-		if len(s) <= maxLen {
-			chunks = append(chunks, s)
-			break
-		}
-		idx := strings.LastIndex(s[:maxLen], "\n")
-		if idx <= 0 {
-			idx = maxLen
-		}
-		chunks = append(chunks, s[:idx])
-		s = s[idx:]
-		s = strings.TrimPrefix(s, "\n")
-	}
-	return chunks
 }
 
 // telegramSenderID returns the real user who sent msg, or "" when the sender
@@ -913,66 +896,42 @@ func formatTelegramNoteLine(line string) string {
 }
 
 func formatTelegramInlineHTML(text string) string {
-	protected, codePlaceholders := protectTelegramCodeSpans(text)
-	protected, linkPlaceholders := protectTelegramMarkdownLinks(protected)
-	protected, suppressedURLPlaceholders := protectTelegramSuppressedURLs(protected)
-	protected = html.EscapeString(protected)
-	protected = telegramBoldPattern.ReplaceAllString(protected, "<b>$1</b>")
-	for placeholder, linkHTML := range linkPlaceholders {
-		protected = strings.ReplaceAll(protected, placeholder, linkHTML)
-	}
-	for placeholder, urlHTML := range suppressedURLPlaceholders {
-		protected = strings.ReplaceAll(protected, placeholder, urlHTML)
-	}
-	for placeholder, codeHTML := range codePlaceholders {
-		protected = strings.ReplaceAll(protected, placeholder, codeHTML)
-	}
-	return protected
+	var spans telegramSpans
+	text = spans.protect(telegramInlineCodePattern, text, func(match []string) string {
+		return "<code>" + html.EscapeString(match[1]) + "</code>"
+	})
+	// Turns [label](url) and [label](<url>) into anchors.
+	text = spans.protect(telegramMarkdownLinkPattern, text, func(match []string) string {
+		return `<a href="` + html.EscapeString(match[2]) + `">` + html.EscapeString(match[1]) + `</a>`
+	})
+	text = spans.protect(telegramSuppressedURLPattern, text, func(match []string) string {
+		return "&lt;<code>" + html.EscapeString(strings.Trim(match[0], "<>")) + "</code>&gt;"
+	})
+	text = telegramBoldPattern.ReplaceAllString(html.EscapeString(text), "<b>$1</b>")
+	return spans.restore(text)
 }
 
-func protectTelegramCodeSpans(text string) (string, map[string]string) {
-	placeholders := make(map[string]string)
-	index := 0
+// telegramSpans holds finished HTML while the rest of the line is escaped.
+type telegramSpans []string
 
-	protected := telegramInlineCodePattern.ReplaceAllStringFunc(text, func(match string) string {
-		placeholder := fmt.Sprintf("METROBOTCODE%d", index)
-		placeholders[placeholder] = "<code>" + html.EscapeString(match[1:len(match)-1]) + "</code>"
-		index++
-		return placeholder
-	})
-
-	return protected, placeholders
+func telegramSpanPlaceholder(index int) string {
+	// Private-use characters end the number, so span 1 never matches inside span 10.
+	return fmt.Sprintf("\uE000%d\uE001", index)
 }
 
-// protectTelegramMarkdownLinks turns [label](url) and [label](<url>) into anchors.
-func protectTelegramMarkdownLinks(text string) (string, map[string]string) {
-	placeholders := make(map[string]string)
-	index := 0
-
-	protected := telegramMarkdownLinkPattern.ReplaceAllStringFunc(text, func(match string) string {
-		parts := telegramMarkdownLinkPattern.FindStringSubmatch(match)
-		placeholder := fmt.Sprintf("METROBOTLINK%d", index)
-		placeholders[placeholder] = `<a href="` + html.EscapeString(parts[2]) + `">` + html.EscapeString(parts[1]) + `</a>`
-		index++
-		return placeholder
+func (s *telegramSpans) protect(pattern *regexp.Regexp, text string, render func(match []string) string) string {
+	return pattern.ReplaceAllStringFunc(text, func(match string) string {
+		*s = append(*s, render(pattern.FindStringSubmatch(match)))
+		return telegramSpanPlaceholder(len(*s) - 1)
 	})
-
-	return protected, placeholders
 }
 
-func protectTelegramSuppressedURLs(text string) (string, map[string]string) {
-	placeholders := make(map[string]string)
-	index := 0
-
-	protected := telegramSuppressedURLPattern.ReplaceAllStringFunc(text, func(match string) string {
-		placeholder := fmt.Sprintf("METROBOTSUPPRESSEDURL%d", index)
-		url := match[1 : len(match)-1]
-		placeholders[placeholder] = "&lt;<code>" + html.EscapeString(url) + "</code>&gt;"
-		index++
-		return placeholder
-	})
-
-	return protected, placeholders
+// restore goes newest first because later spans can contain earlier ones.
+func (s telegramSpans) restore(text string) string {
+	for index, span := range slices.Backward(s) {
+		text = strings.ReplaceAll(text, telegramSpanPlaceholder(index), span)
+	}
+	return text
 }
 
 func hasEmbeddableDiscordURL(text string) bool {

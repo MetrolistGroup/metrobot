@@ -826,7 +826,7 @@ func (d *DiscordBanner) GetDisplayName(userID string) (string, error) {
 		// If the user is not found (left the guild, etc.), treat it as
 		// "no display name" instead of a hard error so moderation flows
 		// like dehoist can continue gracefully.
-		if restErr, ok := err.(*rest.Error); ok && restErr.Response != nil && restErr.Response.StatusCode == 404 {
+		if isDiscordNotFound(err) {
 			return "", nil
 		}
 		return "", err
@@ -849,7 +849,7 @@ func (d *DiscordBanner) GetDisplayName(userID string) (string, error) {
 func (d *DiscordBanner) GetUsername(userID string) (string, error) {
 	member, err := d.member(userID)
 	if err != nil {
-		if restErr, ok := err.(*rest.Error); ok && restErr.Response != nil && restErr.Response.StatusCode == 404 {
+		if isDiscordNotFound(err) {
 			return "", nil
 		}
 		return "", err

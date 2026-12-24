@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -140,5 +141,18 @@ func TestTimedModerationArgs(t *testing.T) {
 				t.Fatalf("timedModerationArgs() = (%q, %q, %v), want (%q, %q, %v)", gotDuration, gotReason, gotOK, tt.wantDuration, tt.wantReason, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestFormatTelegramInlineHTMLKeepsManySpansApart(t *testing.T) {
+	var source, want strings.Builder
+	for i := range 12 {
+		fmt.Fprintf(&source, "`c%d` ", i)
+		fmt.Fprintf(&want, "<code>c%d</code> ", i)
+	}
+	source.WriteString("[`label`](https://example.com)")
+	want.WriteString(`<a href="https://example.com"><code>label</code></a>`)
+	if got := formatTelegramInlineHTML(source.String()); got != want.String() {
+		t.Fatalf("got  %s\nwant %s", got, want.String())
 	}
 }

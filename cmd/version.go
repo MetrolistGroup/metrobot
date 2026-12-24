@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"html"
 	"regexp"
 	"strings"
 	"time"
@@ -44,6 +45,9 @@ func (h *VersionHandler) GetVersion(ctx context.Context, tag string, isTelegram 
 	}
 
 	if rel == nil {
+		if isTelegram {
+			return fmt.Sprintf("Version <code>%s</code> not found.", html.EscapeString(tag)), nil
+		}
 		return fmt.Sprintf("Version `%s` not found.", tag), nil
 	}
 
@@ -59,29 +63,29 @@ func formatRelease(rel *gh.ReleaseInfo, isTelegram bool) string {
 	}
 
 	if isTelegram {
-		sb.WriteString(fmt.Sprintf("<b>%s</b>\n", rel.TagName))
-		sb.WriteString(fmt.Sprintf("Published %s\n\n", rel.PublishedAt.Format(time.DateOnly)))
+		fmt.Fprintf(&sb, "<b>%s</b>\n", html.EscapeString(rel.TagName))
+		fmt.Fprintf(&sb, "Published %s\n\n", rel.PublishedAt.Format(time.DateOnly))
 
 		if rel.Body != "" {
 			sb.WriteString("<blockquote expandable>")
-			sb.WriteString(escapeHTML(rel.Body))
+			sb.WriteString(html.EscapeString(rel.Body))
 			sb.WriteString("</blockquote>\n\n")
 		}
 
 		if len(assets) > 0 {
-			sb.WriteString(fmt.Sprintf("<b>Downloads:</b> %d total\n", totalDownloads))
+			fmt.Fprintf(&sb, "<b>Downloads:</b> %d total\n", totalDownloads)
 			for _, asset := range assets {
-				sb.WriteString(fmt.Sprintf("• <a href=\"%s\">%s</a> - %s - %s\n",
-					asset.DownloadURL,
-					escapeHTML(asset.Name),
+				fmt.Fprintf(&sb, "• <a href=\"%s\">%s</a> - %s - %s\n",
+					html.EscapeString(asset.DownloadURL),
+					html.EscapeString(asset.Name),
 					formatBytes(asset.Size),
 					formatDownloadCount(asset.DownloadCount),
-				))
+				)
 			}
 		}
 	} else {
-		sb.WriteString(fmt.Sprintf("**%s**\n", rel.TagName))
-		sb.WriteString(fmt.Sprintf("Published %s\n\n", rel.PublishedAt.Format(time.DateOnly)))
+		fmt.Fprintf(&sb, "**%s**\n", rel.TagName)
+		fmt.Fprintf(&sb, "Published %s\n\n", rel.PublishedAt.Format(time.DateOnly))
 
 		if rel.Body != "" {
 			sb.WriteString(formatDiscordReleaseBody(rel.Body))
@@ -89,28 +93,19 @@ func formatRelease(rel *gh.ReleaseInfo, isTelegram bool) string {
 		}
 
 		if len(assets) > 0 {
-			sb.WriteString(fmt.Sprintf("**Downloads:** %d total\n", totalDownloads))
+			fmt.Fprintf(&sb, "**Downloads:** %d total\n", totalDownloads)
 			for _, asset := range assets {
-				sb.WriteString(fmt.Sprintf("• %s - %s - %s - <%s>\n",
+				fmt.Fprintf(&sb, "• %s - %s - %s - <%s>\n",
 					asset.Name,
 					formatBytes(asset.Size),
 					formatDownloadCount(asset.DownloadCount),
 					asset.DownloadURL,
-				))
+				)
 			}
 		}
 	}
 
 	return sb.String()
-}
-
-func escapeHTML(s string) string {
-	r := strings.NewReplacer(
-		"&", "&amp;",
-		"<", "&lt;",
-		">", "&gt;",
-	)
-	return r.Replace(s)
 }
 
 func selectReleaseAssets(assets []gh.ReleaseAsset) []gh.ReleaseAsset {

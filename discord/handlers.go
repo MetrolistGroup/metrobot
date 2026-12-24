@@ -77,7 +77,7 @@ func (b *Bot) onInteractionCreate(s *bot.Client, i *events.ApplicationCommandInt
 		b.handleCompare(s, i, "tc", opts)
 	case "ctx-reset":
 		b.handleGarminContextResetInteraction(s, i, callerID)
-	case "quote", "Clip":
+	case "quote":
 		b.handleQuoteInteraction(s, i)
 	case "nuke":
 		b.handleNukeInteraction(s, i)
@@ -750,7 +750,7 @@ func (b *Bot) handleDehoist(s *bot.Client, i *events.ApplicationCommandInteracti
 			return "", err
 		}
 		if dry && len(resp) > 2000 {
-			for _, chunk := range chunkString(resp, 2000) {
+			for _, chunk := range util.ChunkText(resp, 2000) {
 				if err := dmUser(s, callerID, chunk); err != nil {
 					return "", err
 				}
@@ -1161,7 +1161,7 @@ func (b *Bot) handleAutocomplete(s *bot.Client, i *events.AutocompleteInteractio
 		if reason == "" {
 			reason = "no reason"
 		}
-		label := fmt.Sprintf("%d - %s", idx+1, truncateForChoice(reason, 90))
+		label := fmt.Sprintf("%d - %s", idx+1, truncateRunes(reason, 90))
 		choices = append(choices, discord.AutocompleteChoiceInt{
 			Name:  label,
 			Value: idx + 1,
@@ -1173,23 +1173,6 @@ func (b *Bot) handleAutocomplete(s *bot.Client, i *events.AutocompleteInteractio
 
 func respondAutocomplete(s *bot.Client, i *events.AutocompleteInteractionCreate, choices []discord.AutocompleteChoice) {
 	_ = i.AutocompleteResult(choices)
-}
-
-func truncateForChoice(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	if max <= 1 {
-		return s[:max]
-	}
-	return s[:max-1] + "…"
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 func parseBulkRoleUsers(input string) []string {
@@ -1266,28 +1249,7 @@ func extractUserID(mention string) string {
 	mention = strings.TrimPrefix(mention, "<@")
 	mention = strings.TrimPrefix(mention, "!")
 	mention = strings.TrimSuffix(mention, ">")
-	if _, err := strconv.ParseUint(mention, 10, 64); err == nil {
-		return mention
-	}
 	return mention
-}
-
-func chunkString(s string, maxLen int) []string {
-	var chunks []string
-	for len(s) > 0 {
-		if len(s) <= maxLen {
-			chunks = append(chunks, s)
-			break
-		}
-		idx := strings.LastIndex(s[:maxLen], "\n")
-		if idx <= 0 {
-			idx = maxLen
-		}
-		chunks = append(chunks, s[:idx])
-		s = s[idx:]
-		s = strings.TrimPrefix(s, "\n")
-	}
-	return chunks
 }
 
 // Discord event handlers for automatic member actions
@@ -1401,7 +1363,7 @@ func (b *Bot) autoDehoistMember(s *bot.Client, guildID, userID, source string, a
 
 	targetMember, err := s.Rest.GetMember(snowflakeID(guildID), snowflakeID(userID))
 	if err != nil {
-		if restErr, ok := err.(*rest.Error); ok && restErr.Response != nil && restErr.Response.StatusCode == 404 {
+		if isDiscordNotFound(err) {
 			b.Logger.Debug("skipping auto-dehoist - member no longer in guild",
 				zap.String("userID", userID), zap.String("source", source), zap.Int("attempt", attempt))
 			return true

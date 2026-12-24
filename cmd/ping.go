@@ -4,28 +4,29 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"time"
 )
 
 type PingHandler struct{}
 
+var pingTargets = []struct{ name, address string }{
+	{"Cloudflare (1.1.1.1)", "1.1.1.1:443"},
+	{"Discord Gateway", "gateway.discord.gg:443"},
+	{"Telegram API", "api.telegram.org:443"},
+}
+
+// Ping checks every target at once, so dead hosts share one timeout.
 func (h *PingHandler) Ping() (string, error) {
-	var sb strings.Builder
-	sb.WriteString("**Ping results:**\n")
-
-	// Ping 1.1.1.1
-	cloudflare := pingHost("1.1.1.1:443")
-	sb.WriteString(fmt.Sprintf("• Cloudflare (1.1.1.1): %s\n", cloudflare))
-
-	// Ping Discord gateway
-	discord := pingHost("gateway.discord.gg:443")
-	sb.WriteString(fmt.Sprintf("• Discord Gateway: %s\n", discord))
-
-	// Ping Telegram server
-	telegram := pingHost("api.telegram.org:443")
-	sb.WriteString(fmt.Sprintf("• Telegram API: %s\n", telegram))
-
-	return sb.String(), nil
+	lines := make([]string, len(pingTargets))
+	var wg sync.WaitGroup
+	for i, target := range pingTargets {
+		wg.Go(func() {
+			lines[i] = fmt.Sprintf("• %s: %s\n", target.name, pingHost(target.address))
+		})
+	}
+	wg.Wait()
+	return "**Ping results:**\n" + strings.Join(lines, ""), nil
 }
 
 func pingHost(host string) string {
@@ -35,7 +36,5 @@ func pingHost(host string) string {
 		return fmt.Sprintf("Unreachable (%s)", err)
 	}
 	defer conn.Close()
-
-	elapsed := time.Since(start)
-	return fmt.Sprintf("%d ms", elapsed.Milliseconds())
+	return fmt.Sprintf("%d ms", time.Since(start).Milliseconds())
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/MetrolistGroup/metrobot/cmd"
 	"github.com/MetrolistGroup/metrobot/db"
+	"github.com/MetrolistGroup/metrobot/util"
 	"github.com/disgoorg/disgo/bot"
 	"github.com/disgoorg/disgo/discord"
 	"go.uber.org/zap"
@@ -740,7 +741,7 @@ func truncateGarminAIToolResult(output string) string {
 	if len(output) <= garminAIToolResultSize {
 		return output
 	}
-	return output[:garminAIToolResultSize] + `\n{"truncated":true}`
+	return util.TruncateBytes(output, garminAIToolResultSize) + "\n" + `{"truncated":true}`
 }
 
 func toolError(err error) string {
