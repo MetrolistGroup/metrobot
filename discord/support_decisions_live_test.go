@@ -3,7 +3,6 @@ package discord
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -168,6 +167,6 @@ func TestSupportDecisionsLive(t *testing.T) {
 		}
 	}
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
-	t.Log(fmt.Sprintf("model=%s cases=%d matched=%d api_errors=%d p50_ms=%d p95_ms=%d cost_usd=%.8f", config.Model, len(results), passed, errors, times[len(times)/2], times[(len(times)-1)*95/100], cost))
+	t.Logf("model=%s cases=%d matched=%d api_errors=%d p50_ms=%d p95_ms=%d cost_usd=%.8f", config.Model, len(results), passed, errors, times[len(times)/2], times[(len(times)-1)*95/100], cost)
 	// Report misses without retrying them or changing labels to make a benchmark pass.
 }

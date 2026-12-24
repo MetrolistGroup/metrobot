@@ -16,7 +16,7 @@ Metrobot is Metrolist's Discord and Telegram bot for moderation, logging, dehois
 
 ## Configuration and running
 
-Build with the Go version in `go.mod`, currently Go 1.27.3. Copy `config.example.json` to `config.json` and fill in tokens, the Discord guild ID, Telegram chat ID, and repository fields. The example keeps the official server's feature IDs. Replace those IDs for another deployment, or clear optional IDs to disable those features. Leave unused optional key arrays like `openrouter_api_keys`, `firecrawl_api_keys`, or `wolfram_app_ids` as `[]` or omit them; `config/config.go` rejects blank strings inside any key list.
+Build with the Go version in `go.mod`, currently Go 1.27.5. Copy `config.example.json` to `config.json` and fill in tokens, the Discord guild ID, Telegram chat ID, and repository fields. The example keeps the official server's feature IDs. Replace those IDs for another deployment, or clear optional IDs to disable those features. Leave unused optional key arrays like `openrouter_api_keys`, `firecrawl_api_keys`, or `wolfram_app_ids` as `[]` or omit them; `config/config.go` rejects blank strings inside any key list.
 
 The configuration has one `discord` section and one `telegram` section. Discord settings are grouped under `logging`, `moderation`, `welcome`, `ai`, and `starboard`. Clearing an optional log destination, support channel, welcome configuration, or starboard destination disables that feature. A welcome configuration requires its role, channel, and note together. AI community-channel aliases and descriptions are configured in `discord.ai.readable_channels` and `discord.ai.channel_descriptions`. Empty maps and lists add no server-specific defaults.
 

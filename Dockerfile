@@ -1,5 +1,5 @@
 # Build stage: match the Go version required by go.mod
-FROM golang:1.27.3-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 WORKDIR /src
 
 COPY go.mod go.sum ./
