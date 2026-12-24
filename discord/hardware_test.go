@@ -139,9 +139,6 @@ func TestGarminHardwareSourceAndSubject(t *testing.T) {
 		if got := garminHardwareToolRequested(messages); got != tc.tool {
 			t.Fatalf("tool for %q = %q", tc.prompt, got)
 		}
-		if got := garminHardwareQuery(messages, tc.tool); got != tc.query {
-			t.Fatalf("query for %q = %q, want %q", tc.prompt, got, tc.query)
-		}
 		tools := garminToolsForConversation(messages, false, false)
 		for _, name := range []string{tc.tool, "search_web", "get_gsmarena_phone", "get_nanoreview_device", "get_technicalcity_device", "load_skill", "load_support_guide"} {
 			if !garminToolAvailable(tools, name) {
@@ -151,9 +148,6 @@ func TestGarminHardwareSourceAndSubject(t *testing.T) {
 		messages = append(messages, cmd.GarminAIMessage{Role: "assistant", ToolCalls: []cmd.GarminAIToolCall{{Function: cmd.GarminAIFunctionCall{Name: tc.tool, Arguments: `{"query":"` + tc.query + `"}`}}}}, cmd.GarminAIMessage{Role: "tool"}, cmd.GarminAIMessage{Role: "user", Content: "what about its performance?"})
 		if got := garminHardwareToolRequested(messages); got != tc.tool {
 			t.Fatalf("follow-up tool = %q", got)
-		}
-		if got := garminHardwareQuery(messages, tc.tool); got != tc.query {
-			t.Fatalf("follow-up subject = %q", got)
 		}
 	}
 }

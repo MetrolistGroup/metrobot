@@ -29,7 +29,7 @@ func TestUnconfiguredDiscordIDsMatchNothing(t *testing.T) {
 			if _, ok := b.garminCommunityChannelTool(); ok {
 				t.Fatal("community tool offered without readable channels")
 			}
-			if _, err := b.readGarminCommunityChannel(nil, "minky", "", 1); err == nil {
+			if _, err := b.readGarminCommunityChannelContext(t.Context(), nil, "minky", "", 1); err == nil {
 				t.Fatal("unconfigured alias was readable")
 			}
 			if _, prohibited := b.prohibitedReactionReason(prohibitedFlagReaction); prohibited {

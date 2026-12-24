@@ -128,8 +128,6 @@ func TestGitHubCachesReturnIndependentValues(t *testing.T) {
 		calls.Add(1)
 		if r.URL.Path == "/repos/owner/repo" {
 			fmt.Fprint(w, `{"private":false}`)
-		} else if strings.HasSuffix(r.URL.Path, "/runs") {
-			fmt.Fprint(w, `{"workflow_runs":[{"run_number":1,"display_title":"original","conclusion":"success"}]}`)
 		} else if strings.HasSuffix(r.URL.Path, "/releases/latest") {
 			fmt.Fprint(w, `{"tag_name":"v1","assets":[{"name":"original"}]}`)
 		} else {
@@ -142,14 +140,8 @@ func TestGitHubCachesReturnIndependentValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actions := &ActionsClient{client: api, owner: "owner", repo: "repo", workflowFile: "build.yml"}
 	releases := &ReleasesClient{client: api, owner: "owner", repo: "repo"}
 	ctx := context.Background()
-	firstRuns, err := actions.FetchRuns(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	firstRuns.Runs[0].Title = "changed"
 	firstRelease, err := releases.GetRelease(ctx, "latest")
 	if err != nil {
 		t.Fatal(err)
@@ -158,12 +150,6 @@ func TestGitHubCachesReturnIndependentValues(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 12 {
 		wg.Go(func() {
-			runs, err := actions.FetchRuns(ctx)
-			if err != nil || runs.Runs[0].Title != "original" {
-				t.Errorf("cached runs = %+v, %v", runs, err)
-				return
-			}
-			runs.Runs[0].Title = "concurrent mutation"
 			release, err := releases.GetRelease(ctx, "latest")
 			if err != nil || release.TagName != "v1" || release.Assets[0].Name != "original" {
 				t.Errorf("cached release = %+v, %v", release, err)
@@ -173,20 +159,17 @@ func TestGitHubCachesReturnIndependentValues(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if calls.Load() != 4 {
-		t.Fatalf("requests = %d, want 4 including visibility checks", calls.Load())
+	if calls.Load() != 2 {
+		t.Fatalf("requests = %d, want 2 including visibility checks", calls.Load())
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := actions.FetchRuns(cancelled); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cached runs cancellation = %v", err)
-	}
 	if _, err := releases.FetchReleases(cancelled); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cached releases cancellation = %v", err)
 	}
 	// Version data still refreshes after its existing TTL.
-	releases.latestFetchedAt = time.Now().Add(-6 * time.Minute)
-	if _, err := releases.GetRelease(ctx, "latest"); err != nil || calls.Load() != 6 {
+	releases.latest.fetchedAt = time.Now().Add(-6 * time.Minute)
+	if _, err := releases.GetRelease(ctx, "latest"); err != nil || calls.Load() != 4 {
 		t.Fatalf("expired releases: calls=%d, err=%v", calls.Load(), err)
 	}
 }
@@ -218,7 +201,7 @@ func TestEmptyReleaseListIsCached(t *testing.T) {
 	}
 }
 
-func TestActionsAndReleasesRejectPrivateRepositories(t *testing.T) {
+func TestReleasesRejectPrivateRepositories(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -234,15 +217,11 @@ func TestActionsAndReleasesRejectPrivateRepositories(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	actions := &ActionsClient{client: api, owner: "owner", repo: "private", workflowFile: "build.yml"}
-	if _, err := actions.FetchRuns(ctx); err == nil || !strings.Contains(err.Error(), "private") {
-		t.Fatalf("private runs error = %v", err)
-	}
 	releases := &ReleasesClient{client: api, owner: "owner", repo: "private"}
 	if _, err := releases.FetchReleases(ctx); err == nil || !strings.Contains(err.Error(), "private") {
 		t.Fatalf("private releases error = %v", err)
 	}
-	if calls != 2 || actions.cached != nil || releases.cached != nil {
+	if calls != 1 || releases.all.releases != nil {
 		t.Fatalf("private data fetched or cached: %d calls", calls)
 	}
 }

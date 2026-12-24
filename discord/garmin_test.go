@@ -317,7 +317,7 @@ func TestGarminContextResetHidesPriorMessagesAndClearsChains(t *testing.T) {
 		ID: snowflakeID("201"), GuildID: snowflakePtr("100000000000000012"), ChannelID: snowflakeID("100000000000000005"), Author: discord.User{ID: snowflakeID("100000000000000056"), Username: "user"},
 		ReferencedMessage: &discord.Message{ID: snowflakeID("199"), Content: "old secret", Author: discord.User{ID: snowflakeID("100000000000000030"), Username: "other"}},
 	}
-	if context := bot.garminDiscordContextForMessage(nil, message); strings.Contains(context, "old secret") {
+	if context := garminDiscordContextForMessage(bot, nil, message); strings.Contains(context, "old secret") {
 		t.Fatalf("old replied message survived cutoff: %s", context)
 	}
 }
@@ -460,7 +460,7 @@ func TestGarminChatThreadUnderGeneralAllowsNormalReplies(t *testing.T) {
 	message := &discord.Message{
 		GuildID: snowflakePtr("100000000000000012"), ChannelID: snowflakeID(garminChatThreadID), Author: discord.User{ID: snowflakeID("100000000000000056"), Username: "speaker"}, Member: &discord.Member{},
 	}
-	context := testBot().garminDiscordContextForMessage(session, message)
+	context := garminDiscordContextForMessage(testBot(), session, message)
 	if !strings.Contains(context, "normal conversations with Metrobot are welcome") || strings.Contains(context, "#bots") {
 		t.Fatalf("allowed thread received general-only context: %s", context)
 	}

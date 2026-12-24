@@ -446,11 +446,6 @@ func parseGarminTextReactions(content string) []string {
 	return reactions
 }
 
-func (b *Bot) executeGarminAITool(ctx context.Context, s *bot.Client, m *discord.Message, call cmd.GarminAIToolCall) (output, skill string, memoryUpdated bool) {
-	output, skill, memoryUpdated, _ = b.runGarminAITool(ctx, s, m, call)
-	return output, skill, memoryUpdated
-}
-
 // runGarminAITool reports failure separately because valid tool content, such as a note body, can look like an error object.
 func (b *Bot) runGarminAITool(ctx context.Context, s *bot.Client, m *discord.Message, call cmd.GarminAIToolCall) (output, skill string, memoryUpdated, failed bool) {
 	if err := ctx.Err(); err != nil {

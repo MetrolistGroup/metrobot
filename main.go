@@ -21,7 +21,7 @@ import (
 // TimerManager manages active timers for cleanup on shutdown and automatic memory management
 type TimerManager struct {
 	timers  map[string]*time.Timer
-	mutex   sync.RWMutex
+	mutex   sync.Mutex
 	stopped bool
 	running sync.WaitGroup
 }
@@ -64,17 +64,6 @@ func (tm *TimerManager) AddTimer(id string, duration time.Duration, cleanupCallb
 	tm.timers[id] = timer
 }
 
-// RemoveTimer removes a specific timer from management
-func (tm *TimerManager) RemoveTimer(id string) {
-	tm.mutex.Lock()
-	defer tm.mutex.Unlock()
-
-	if timer, exists := tm.timers[id]; exists {
-		timer.Stop()
-		delete(tm.timers, id)
-	}
-}
-
 // StopAll rejects new timers, cancels pending ones and waits for running callbacks.
 func (tm *TimerManager) StopAll() {
 	tm.mutex.Lock()
@@ -86,13 +75,6 @@ func (tm *TimerManager) StopAll() {
 	}
 	tm.mutex.Unlock()
 	tm.running.Wait()
-}
-
-// Count returns the number of active timers (useful for monitoring)
-func (tm *TimerManager) Count() int {
-	tm.mutex.RLock()
-	defer tm.mutex.RUnlock()
-	return len(tm.timers)
 }
 
 func main() {
@@ -172,8 +154,8 @@ func main() {
 	logger.Info("both bots are running. Press Ctrl+C to stop.")
 
 	// Restore timed moderation after both bots are started so expiry can call the platform APIs.
-	restoreTimedBans(database, moderationHandler, discordBot, telegramBot, logger, timerManager)
-	restoreTimedMutes(database, moderationHandler, discordBot, telegramBot, logger, timerManager)
+	restorePunishments("ban", database.GetPendingTimedBans, moderationHandler.ExpireTimedBan, discordBot, telegramBot, logger, timerManager)
+	restorePunishments("mute", database.GetPendingMutes, moderationHandler.ExpireMute, discordBot, telegramBot, logger, timerManager)
 	if err := discordBot.RestoreReminders(); err != nil {
 		logger.Error("failed to restore reminders", zap.Error(err))
 	}
@@ -193,60 +175,35 @@ func main() {
 	logger.Info("graceful shutdown complete")
 }
 
-func restoreTimedBans(database *db.DB, moderation *cmd.ModerationHandler, discordBot *discord.Bot, telegramBot *telegram.Bot, logger *zap.Logger, timerManager *TimerManager) {
-	bans, err := database.GetPendingTimedBans()
+// restorePunishments schedules every stored punishment of one kind ("ban" or
+// "mute"); overdue ones expire at once.
+func restorePunishments(kind string, load func() ([]db.Punishment, error), expire func(cmd.PlatformBanner, int64, string), discordBot *discord.Bot, telegramBot *telegram.Bot, logger *zap.Logger, timerManager *TimerManager) {
+	logger = logger.With(zap.String("kind", kind))
+	pending, err := load()
 	if err != nil {
-		logger.Error("failed to load pending timed bans", zap.Error(err))
+		logger.Error("failed to load pending punishments", zap.Error(err))
 		return
 	}
 
-	now := time.Now().Unix()
-	for _, ban := range bans {
-		banner, err := platformBanner(ban.Platform, ban.ChatID, discordBot, telegramBot)
+	restored := 0
+	for _, p := range pending {
+		banner, err := platformBanner(p.Platform, p.ChatID, discordBot, telegramBot)
 		if err != nil {
-			logger.Error("cannot restore timed ban", zap.Int64("ban_id", ban.ID), zap.Error(err))
+			logger.Error("cannot restore punishment", zap.Int64("id", p.ID), zap.Error(err))
 			continue
 		}
-		remaining := max(time.Duration(ban.ExpiresAt-now)*time.Second, 0)
-		logger.Info("restoring timed ban",
-			zap.Int64("ban_id", ban.ID),
-			zap.String("user_id", ban.UserID),
+		remaining := max(time.Until(time.Unix(p.ExpiresAt, 0)), 0)
+		logger.Info("restoring punishment",
+			zap.Int64("id", p.ID),
+			zap.String("user_id", p.UserID),
 			zap.Duration("remaining", remaining),
 		)
-		timerManager.AddTimer(fmt.Sprintf("ban_%d", ban.ID), remaining, func() {
-			moderation.ExpireTimedBan(banner, ban.ID, ban.UserID)
+		timerManager.AddTimer(fmt.Sprintf("%s_%d", kind, p.ID), remaining, func() {
+			expire(banner, p.ID, p.UserID)
 		})
+		restored++
 	}
-
-	logger.Info("timed bans restored", zap.Int("count", len(bans)))
-}
-
-func restoreTimedMutes(database *db.DB, moderation *cmd.ModerationHandler, discordBot *discord.Bot, telegramBot *telegram.Bot, logger *zap.Logger, timerManager *TimerManager) {
-	mutes, err := database.GetPendingMutes()
-	if err != nil {
-		logger.Error("failed to load pending timed mutes", zap.Error(err))
-		return
-	}
-
-	now := time.Now().Unix()
-	for _, mute := range mutes {
-		banner, err := platformBanner(mute.Platform, mute.ChatID, discordBot, telegramBot)
-		if err != nil {
-			logger.Error("cannot restore timed mute", zap.Int64("mute_id", mute.ID), zap.Error(err))
-			continue
-		}
-		remaining := max(time.Duration(mute.ExpiresAt-now)*time.Second, 0)
-		logger.Info("restoring timed mute",
-			zap.Int64("mute_id", mute.ID),
-			zap.String("user_id", mute.UserID),
-			zap.Duration("remaining", remaining),
-		)
-		timerManager.AddTimer(fmt.Sprintf("mute_%d", mute.ID), remaining, func() {
-			moderation.ExpireMute(banner, mute.ID, mute.UserID)
-		})
-	}
-
-	logger.Info("timed mutes restored", zap.Int("count", len(mutes)))
+	logger.Info("punishments restored", zap.Int("count", restored))
 }
 
 // platformBanner returns the banner for a stored punishment's platform.

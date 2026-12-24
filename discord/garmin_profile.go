@@ -12,18 +12,8 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 )
 
-func (b *Bot) garminDiscordContextForMessage(s *bot.Client, m *discord.Message) string {
-	return garminDiscordContext(b, s, m, nil)
-}
-
 func (b *Bot) garminDiscordContextForConversation(s *bot.Client, m *discord.Message, messages []cmd.GarminAIMessage) string {
 	return garminDiscordContext(b, s, m, messages)
-}
-
-// garminDiscordContextForMessage keeps simple unit tests and callers that do not
-// have a live Discord session working. Production uses the Bot method above.
-func garminDiscordContextForMessage(m *discord.Message) string {
-	return garminDiscordContext(nil, nil, m, nil)
 }
 
 func garminDiscordContext(b *Bot, s *bot.Client, m *discord.Message, messages []cmd.GarminAIMessage) string {

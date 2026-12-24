@@ -9,10 +9,6 @@ import (
 )
 
 func TestGitHubConstructorsPreserveHTTPPolicies(t *testing.T) {
-	actions, err := NewActionsClient("test-token", "owner", "repo", "build.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	releases, err := NewReleasesClient("test-token", "owner", "repo")
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +19,7 @@ func TestGitHubConstructorsPreserveHTTPPolicies(t *testing.T) {
 	}
 	original, _ := http.NewRequest(http.MethodGet, "https://api.github.com/repos/owner/repo", nil)
 	redirect, _ := http.NewRequest(http.MethodGet, "https://other.example/", nil)
-	for _, api := range []*goGitHub.Client{actions.client, releases.client, public} {
+	for _, api := range []*goGitHub.Client{releases.client, public} {
 		client := api.Client()
 		if client.Timeout != 15*time.Second || client.CheckRedirect == nil || client.CheckRedirect(redirect, []*http.Request{original}) == nil {
 			t.Fatal("GitHub client lost its timeout or cross-origin redirect rejection")

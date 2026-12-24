@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/MetrolistGroup/metrobot/db"
 )
@@ -24,38 +23,4 @@ func (h *CaseHandler) CreateCase(platform, actionType, targetID, moderatorID, re
 		return nil, fmt.Errorf("creating case: %w", err)
 	}
 	return c, nil
-}
-
-// GetCase retrieves a case by its case number
-func (h *CaseHandler) GetCase(caseNumber int64) (*db.Case, error) {
-	return h.DB.GetCase(caseNumber)
-}
-
-// GetCasesForUser retrieves all cases for a specific user
-func (h *CaseHandler) GetCasesForUser(platform, userID string) ([]db.Case, error) {
-	return h.DB.GetCasesForUser(platform, userID)
-}
-
-// FormatCase formats a case for display
-func (h *CaseHandler) FormatCase(c *db.Case, targetName, moderatorName string) string {
-	reason := c.Reason
-	if reason == "" {
-		reason = "no reason provided"
-	}
-	ts := time.Unix(c.Timestamp, 0).Format("2006-01-02 15:04:05")
-
-	return fmt.Sprintf(
-		"**Case #%d**\n"+
-			"**Action:** %s\n"+
-			"**Target:** %s (%s)\n"+
-			"**Moderator:** %s\n"+
-			"**Reason:** %s\n"+
-			"**Time:** %s",
-		c.CaseNumber,
-		c.ActionType,
-		targetName, c.Platform,
-		moderatorName,
-		reason,
-		ts,
-	)
 }

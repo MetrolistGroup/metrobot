@@ -105,7 +105,7 @@ func TestGarminEmojiReplyVisibilityMatchesAttachmentVisibility(t *testing.T) {
 			if got := b.garminAIUserMessage(m, m.Content); len(got.Images) != 0 {
 				t.Fatalf("invisible emoji image leaked: %#v", got)
 			}
-			if got := b.garminDiscordContextForMessage(nil, m); strings.Contains(got, "private_emoji") {
+			if got := garminDiscordContextForMessage(b, nil, m); strings.Contains(got, "private_emoji") {
 				t.Fatalf("invisible reply content leaked: %s", got)
 			}
 		})

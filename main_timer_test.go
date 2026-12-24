@@ -16,14 +16,14 @@ func TestTimerManagerRegistrationAndShutdown(t *testing.T) {
 	fired := make(chan struct{})
 	tm.AddTimer("zero", 0, func() { close(fired) })
 	<-fired
-	if tm.Count() != 0 {
-		t.Fatalf("fired zero-delay timer is still registered: %d", tm.Count())
+	if pendingTimers(tm) != 0 {
+		t.Fatalf("fired zero-delay timer is still registered: %d", pendingTimers(tm))
 	}
 
 	tm.StopAll()
 	ran := make(chan struct{}, 1)
 	tm.AddTimer("retry", 0, func() { ran <- struct{}{} })
-	if tm.Count() != 0 {
+	if pendingTimers(tm) != 0 {
 		t.Fatal("AddTimer registered a timer after StopAll")
 	}
 	select {
@@ -57,9 +57,9 @@ func TestTimerManagerSkipsInvalidatedCallbacks(t *testing.T) {
 				t.Fatal("invalidated callback ran")
 			case <-time.After(20 * time.Millisecond):
 			}
-			tm.mutex.RLock()
+			tm.mutex.Lock()
 			current := tm.timers["id"]
-			tm.mutex.RUnlock()
+			tm.mutex.Unlock()
 			if current != replacement {
 				t.Fatal("old callback removed the replacement")
 			}
@@ -88,7 +88,7 @@ func TestTimerManagerShutdownWaitsForRunningCallback(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("shutdown did not finish after the callback returned")
 	}
-	if tm.Count() != 0 {
+	if pendingTimers(tm) != 0 {
 		t.Fatal("callback scheduled a retry during shutdown")
 	}
 }
@@ -114,4 +114,10 @@ func TestPlatformBannerRejectsPunishmentsFromOtherChats(t *testing.T) {
 			t.Errorf("platformBanner(%q, %q) = %v, %v", test.platform, test.chatID, banner, err)
 		}
 	}
+}
+
+func pendingTimers(tm *TimerManager) int {
+	tm.mutex.Lock()
+	defer tm.mutex.Unlock()
+	return len(tm.timers)
 }

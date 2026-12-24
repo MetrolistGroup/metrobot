@@ -54,10 +54,3 @@ func isThread(channel discord.GuildChannel) bool {
 	_, ok := channel.(discord.GuildThread)
 	return ok
 }
-
-func interactionMember(i discord.Interaction) *discord.Member {
-	if member := i.Member(); member != nil {
-		return &member.Member
-	}
-	return nil
-}

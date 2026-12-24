@@ -365,10 +365,6 @@ func (b *Bot) unregisterGarminAIRequest(m *discord.Message) {
 	}
 }
 
-func (b *Bot) rememberGarminAIContext(messageID string, m *discord.Message, messages []cmd.GarminAIMessage) {
-	b.storeGarminAIContext(messageID, m, messages)
-}
-
 func (b *Bot) rememberGarminAIUserContext(m *discord.Message, messages []cmd.GarminAIMessage) {
 	b.storeGarminAIContext("", m, messages)
 }

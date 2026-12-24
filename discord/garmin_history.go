@@ -35,10 +35,6 @@ func normalizeGarminChannelAlias(name string) string {
 	return strings.ReplaceAll(name, " ", "-")
 }
 
-func (b *Bot) readGarminCommunityChannel(s *bot.Client, channelName, query string, limit int) (string, error) {
-	return b.readGarminCommunityChannelContext(context.Background(), s, channelName, query, limit)
-}
-
 func (b *Bot) readGarminCommunityChannelContext(ctx context.Context, s *bot.Client, channelName, query string, limit int) (string, error) {
 	channels := b.garminReadableChannels()
 	channelName = normalizeGarminChannelAlias(channelName)
@@ -158,10 +154,6 @@ func garminCanReadChannelHistory(s *bot.Client, m *discord.Message) bool {
 		}
 	}
 	return permissions.Has(discord.PermissionViewChannel, discord.PermissionReadMessageHistory)
-}
-
-func (b *Bot) readGarminChannelMessages(s *bot.Client, channelID, beforeID, query string, limit int) (string, error) {
-	return b.readGarminChannelMessagesContext(context.Background(), s, channelID, beforeID, query, min(limit, 25), garminAIToolResultSize)
 }
 
 func (b *Bot) readGarminChannelMessagesContext(ctx context.Context, s *bot.Client, channelID, beforeID, query string, limit, budget int) (string, error) {

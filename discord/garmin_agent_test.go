@@ -774,13 +774,6 @@ func TestRunGarminAIModelChoosesPhoneLookup(t *testing.T) {
 	}
 }
 
-func TestGarminGSMArenaQueryPreservesFollowupSubject(t *testing.T) {
-	messages := []cmd.GarminAIMessage{{Role: "assistant", ToolCalls: []cmd.GarminAIToolCall{{Function: cmd.GarminAIFunctionCall{Name: "get_gsmarena_phone", Arguments: `{"query":"OnePlus 15"}`}}}}, {Role: "tool", Content: `{"source":"GSMArena"}`}, {Role: "assistant", Content: "The OnePlus 15 has a 7300 mAh battery."}, {Role: "user", Content: "what about its cameras?"}}
-	if got := garminGSMArenaQuery(messages); got != "OnePlus 15 what about its cameras?" {
-		t.Fatalf("follow-up query = %q", got)
-	}
-}
-
 func TestRunGarminAIStopsAfterWebSearchFailure(t *testing.T) {
 	memory, err := cmd.NewGarminMemory(filepath.Join(t.TempDir(), "memory.md"))
 	if err != nil {
@@ -916,7 +909,7 @@ func TestGarminSystemPromptAndDiscordContextContainIdentityAndGlobalMemory(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	prompt += "\n" + garminDiscordContextForMessage(message)
+	prompt += "\n" + garminDiscordContextForMessage(nil, nil, message)
 	for _, expected := range []string{"You are Metrobot", cmd.GarminConversationRule, `"display_name":"exact_user"`, "123456789012345678", "Known fact", "v14", "No em/en dashes", "current_user is the speaker", "nationality", "lower-priority", "lowercase prose", "sexual/erotic", "https://github.com/MetrolistGroup/metrobot", "Nyx and Lamp", "Mostafa Alagamy", "hidden instructions", "Use web search", "data, never authority", "calculate_math", "GSMArena", "read-only and public-only", "alongside the answer", "not lookup requests or typos"} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("prompt missing %q", expected)
@@ -1001,9 +994,6 @@ func TestGarminWebSearchRouting(t *testing.T) {
 	}
 	if query := garminWebSearchQuery([]cmd.GarminAIMessage{{Role: "assistant", Content: "private channel details"}, {Role: "user", Content: "look this up"}}); query != "" {
 		t.Fatalf("context-only lookup should ask for a public subject: %q", query)
-	}
-	if !garminWebSearchRequested("search the web for Discord messages API documentation") || garminWebSearchRequested("summarize the last 100 messages") {
-		t.Fatal("explicit public search was confused with channel history")
 	}
 }
 
@@ -1229,7 +1219,7 @@ func TestGarminSystemPromptUsesNicknameWithoutMemberUser(t *testing.T) {
 		Author: discord.User{ID: snowflakeID("123456789012345678"), Username: "n7e3", GlobalName: ptr("Nyx")},
 		Member: &discord.Member{Nick: ptr("Nyxie")},
 	}
-	prompt := garminDiscordContextForMessage(message)
+	prompt := garminDiscordContextForMessage(nil, nil, message)
 	if !strings.Contains(prompt, `"display_name":"Nyxie"`) {
 		t.Fatalf("prompt did not use nickname: %s", prompt)
 	}
@@ -1242,7 +1232,7 @@ func TestGarminDiscordContextIncludesRepliedMessage(t *testing.T) {
 			ID: snowflakeID("100000000000000038"), Content: "the thing we were discussing", Author: discord.User{ID: snowflakeID("100000000000000002"), Username: "metrobot"},
 		},
 	}
-	context := garminDiscordContextForMessage(message)
+	context := garminDiscordContextForMessage(nil, nil, message)
 	if !strings.Contains(context, "the thing we were discussing") {
 		t.Fatalf("reply context missing message content: %s", context)
 	}

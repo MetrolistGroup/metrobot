@@ -212,6 +212,27 @@ func (d *DB) migrate() error {
 	return d.migrateSettings()
 }
 
+// scanner is a *sql.Row or *sql.Rows.
+type scanner interface{ Scan(dest ...any) error }
+
+// queryAll collects every row that query returns.
+func queryAll[T any](d *DB, scan func(scanner) (T, error), query string, args ...any) ([]T, error) {
+	rows, err := d.conn.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []T
+	for rows.Next() {
+		item, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 // --- GSMArena cache ---
 
 func (d *DB) GetGSMArenaCache(key string, ttl time.Duration) ([]byte, bool, error) {
@@ -261,21 +282,10 @@ type NoteSummary struct {
 }
 
 func (d *DB) ListNotes() ([]NoteSummary, error) {
-	rows, err := d.conn.Query("SELECT name, short_desc FROM notes ORDER BY name")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var notes []NoteSummary
-	for rows.Next() {
-		var note NoteSummary
-		if err := rows.Scan(&note.Name, &note.ShortDesc); err != nil {
-			return nil, err
-		}
-		notes = append(notes, note)
-	}
-	return notes, rows.Err()
+	return queryAll(d, func(row scanner) (note NoteSummary, err error) {
+		err = row.Scan(&note.Name, &note.ShortDesc)
+		return note, err
+	}, "SELECT name, short_desc FROM notes ORDER BY name")
 }
 
 func (d *DB) AddNote(name, shortDesc, content string) error {
@@ -285,35 +295,24 @@ func (d *DB) AddNote(name, shortDesc, content string) error {
 
 func (d *DB) EditNote(name, shortDesc, content string) error {
 	res, err := d.conn.Exec("UPDATE notes SET short_desc = ?, content = ?, markup_enabled = 1 WHERE name = ?", shortDesc, content, name)
-	if err != nil {
-		return err
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("note %q not found", name)
-	}
-	return nil
+	return requireNote(res, err, name)
 }
 
 func (d *DB) RenameNote(oldName, newName string) error {
 	res, err := d.conn.Exec("UPDATE notes SET name = ? WHERE name = ?", newName, oldName)
-	if err != nil {
-		return err
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("note %q not found", oldName)
-	}
-	return nil
+	return requireNote(res, err, oldName)
 }
 
 func (d *DB) DeleteNote(name string) error {
 	res, err := d.conn.Exec("DELETE FROM notes WHERE name = ?", name)
+	return requireNote(res, err, name)
+}
+
+func requireNote(res sql.Result, err error, name string) error {
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("note %q not found", name)
 	}
 	return nil
@@ -326,14 +325,10 @@ func (d *DB) AddAdmin(platform, userID, addedBy string) error {
 	return err
 }
 
-func (d *DB) RemoveAdmin(platform, userID string) error {
-	_, err := d.conn.Exec("DELETE FROM admins WHERE platform = ? AND user_id = ?", platform, userID)
-	return err
-}
+// --- Timed bans and mutes ---
 
-// --- Timed Bans ---
-
-type TimedBan struct {
+// Punishment is a stored timed ban or mute waiting to expire.
+type Punishment struct {
 	ID        int64
 	Platform  string
 	ChatID    string
@@ -342,9 +337,9 @@ type TimedBan struct {
 	Reason    string
 }
 
-func (d *DB) AddTimedBan(platform, chatID, userID string, expiresAt int64, reason string) (int64, error) {
+func (d *DB) addPunishment(table, platform, chatID, userID string, expiresAt int64, reason string) (int64, error) {
 	res, err := d.conn.Exec(
-		"INSERT INTO timed_bans (platform, chat_id, user_id, expires_at, reason) VALUES (?, ?, ?, ?, ?)",
+		"INSERT INTO "+table+" (platform, chat_id, user_id, expires_at, reason) VALUES (?, ?, ?, ?, ?)",
 		platform, chatID, userID, expiresAt, reason,
 	)
 	if err != nil {
@@ -353,28 +348,34 @@ func (d *DB) AddTimedBan(platform, chatID, userID string, expiresAt int64, reaso
 	return res.LastInsertId()
 }
 
+func (d *DB) pendingPunishments(table string) ([]Punishment, error) {
+	return queryAll(d, func(row scanner) (p Punishment, err error) {
+		err = row.Scan(&p.ID, &p.Platform, &p.ChatID, &p.UserID, &p.ExpiresAt, &p.Reason)
+		return p, err
+	}, "SELECT id, platform, chat_id, user_id, expires_at, COALESCE(reason, '') FROM "+table)
+}
+
+func (d *DB) AddTimedBan(platform, chatID, userID string, expiresAt int64, reason string) (int64, error) {
+	return d.addPunishment("timed_bans", platform, chatID, userID, expiresAt, reason)
+}
+
 func (d *DB) DeleteTimedBan(id int64) error {
 	_, err := d.conn.Exec("DELETE FROM timed_bans WHERE id = ?", id)
 	return err
 }
 
-func (d *DB) GetPendingTimedBans() ([]TimedBan, error) {
-	rows, err := d.conn.Query("SELECT id, platform, chat_id, user_id, expires_at, COALESCE(reason, '') FROM timed_bans")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+func (d *DB) GetPendingTimedBans() ([]Punishment, error) { return d.pendingPunishments("timed_bans") }
 
-	var bans []TimedBan
-	for rows.Next() {
-		var b TimedBan
-		if err := rows.Scan(&b.ID, &b.Platform, &b.ChatID, &b.UserID, &b.ExpiresAt, &b.Reason); err != nil {
-			return nil, err
-		}
-		bans = append(bans, b)
-	}
-	return bans, rows.Err()
+func (d *DB) AddMute(platform, chatID, userID string, expiresAt int64, reason string) (int64, error) {
+	return d.addPunishment("mutes", platform, chatID, userID, expiresAt, reason)
 }
+
+func (d *DB) DeleteMute(id int64) error {
+	_, err := d.conn.Exec("DELETE FROM mutes WHERE id = ?", id)
+	return err
+}
+
+func (d *DB) GetPendingMutes() ([]Punishment, error) { return d.pendingPunishments("mutes") }
 
 // --- Warnings ---
 
@@ -399,24 +400,11 @@ func (d *DB) AddWarning(platform, userID, reason, warnedBy string) (int64, error
 }
 
 func (d *DB) GetWarnings(platform, userID string) ([]Warning, error) {
-	rows, err := d.conn.Query(
-		"SELECT id, platform, user_id, COALESCE(reason, ''), warned_by, timestamp FROM warnings WHERE platform = ? AND user_id = ? ORDER BY id ASC",
-		platform, userID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var warnings []Warning
-	for rows.Next() {
-		var w Warning
-		if err := rows.Scan(&w.ID, &w.Platform, &w.UserID, &w.Reason, &w.WarnedBy, &w.Timestamp); err != nil {
-			return nil, err
-		}
-		warnings = append(warnings, w)
-	}
-	return warnings, rows.Err()
+	return queryAll(d, func(row scanner) (w Warning, err error) {
+		err = row.Scan(&w.ID, &w.Platform, &w.UserID, &w.Reason, &w.WarnedBy, &w.Timestamp)
+		return w, err
+	}, "SELECT id, platform, user_id, COALESCE(reason, ''), warned_by, timestamp FROM warnings WHERE platform = ? AND user_id = ? ORDER BY id ASC",
+		platform, userID)
 }
 
 func (d *DB) DeleteWarningByIndex(platform, userID string, index int) error {
@@ -455,26 +443,16 @@ type KillEntry struct {
 }
 
 func (d *DB) KillLeaderboard(limit int) ([]KillEntry, error) {
-	rows, err := d.conn.Query(`SELECT moderator_id, COUNT(*), COUNT(DISTINCT target_id) AS targets,
+	return queryAll(d, func(row scanner) (entry KillEntry, err error) {
+		err = row.Scan(&entry.UserID, &entry.Kills, &entry.Targets, &entry.Points)
+		return entry, err
+	}, `SELECT moderator_id, COUNT(*), COUNT(DISTINCT target_id) AS targets,
 			COUNT(*) + COUNT(DISTINCT target_id) AS points
 		FROM mod_actions
 		WHERE platform = 'discord' AND action = 'kill'
 		GROUP BY moderator_id
 		ORDER BY points DESC, targets DESC, moderator_id
 		LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var entries []KillEntry
-	for rows.Next() {
-		var entry KillEntry
-		if err := rows.Scan(&entry.UserID, &entry.Kills, &entry.Targets, &entry.Points); err != nil {
-			return nil, err
-		}
-		entries = append(entries, entry)
-	}
-	return entries, rows.Err()
 }
 
 // --- Cases ---
@@ -537,85 +515,12 @@ func (d *DB) CreateCase(platform, actionType, targetID, moderatorID, reason stri
 	}, nil
 }
 
-func (d *DB) GetCase(caseNumber int64) (*Case, error) {
-	var c Case
-	err := d.conn.QueryRow(
-		"SELECT id, case_number, action_type, platform, target_id, moderator_id, reason, timestamp FROM cases WHERE case_number = ?",
-		caseNumber,
-	).Scan(&c.ID, &c.CaseNumber, &c.ActionType, &c.Platform, &c.TargetID, &c.ModeratorID, &c.Reason, &c.Timestamp)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &c, nil
-}
-
 func (d *DB) GetCasesForUser(platform, userID string) ([]Case, error) {
-	rows, err := d.conn.Query(
-		"SELECT id, case_number, action_type, platform, target_id, moderator_id, reason, timestamp FROM cases WHERE platform = ? AND target_id = ? ORDER BY case_number DESC",
-		platform, userID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var cases []Case
-	for rows.Next() {
-		var c Case
-		if err := rows.Scan(&c.ID, &c.CaseNumber, &c.ActionType, &c.Platform, &c.TargetID, &c.ModeratorID, &c.Reason, &c.Timestamp); err != nil {
-			return nil, err
-		}
-		cases = append(cases, c)
-	}
-	return cases, rows.Err()
-}
-
-// --- Mutes ---
-
-type Mute struct {
-	ID        int64
-	Platform  string
-	ChatID    string
-	UserID    string
-	ExpiresAt int64
-	Reason    string
-}
-
-func (d *DB) AddMute(platform, chatID, userID string, expiresAt int64, reason string) (int64, error) {
-	res, err := d.conn.Exec(
-		"INSERT INTO mutes (platform, chat_id, user_id, expires_at, reason) VALUES (?, ?, ?, ?, ?)",
-		platform, chatID, userID, expiresAt, reason,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
-}
-
-func (d *DB) DeleteMute(id int64) error {
-	_, err := d.conn.Exec("DELETE FROM mutes WHERE id = ?", id)
-	return err
-}
-
-func (d *DB) GetPendingMutes() ([]Mute, error) {
-	rows, err := d.conn.Query("SELECT id, platform, chat_id, user_id, expires_at, COALESCE(reason, '') FROM mutes")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var mutes []Mute
-	for rows.Next() {
-		var m Mute
-		if err := rows.Scan(&m.ID, &m.Platform, &m.ChatID, &m.UserID, &m.ExpiresAt, &m.Reason); err != nil {
-			return nil, err
-		}
-		mutes = append(mutes, m)
-	}
-	return mutes, rows.Err()
+	return queryAll(d, func(row scanner) (c Case, err error) {
+		err = row.Scan(&c.ID, &c.CaseNumber, &c.ActionType, &c.Platform, &c.TargetID, &c.ModeratorID, &c.Reason, &c.Timestamp)
+		return c, err
+	}, "SELECT id, case_number, action_type, platform, target_id, moderator_id, reason, timestamp FROM cases WHERE platform = ? AND target_id = ? ORDER BY case_number DESC",
+		platform, userID)
 }
 
 // --- Nickname approvals ---
@@ -632,45 +537,6 @@ func (d *DB) ConsumeNicknameApproval(guildID, userID string) (bool, error) {
 	}
 	count, err := res.RowsAffected()
 	return count > 0, err
-}
-
-// --- Excluded Channels ---
-
-func (d *DB) AddExcludedChannel(guildID, channelID string) error {
-	_, err := d.conn.Exec("INSERT OR IGNORE INTO excluded_channels (guild_id, channel_id) VALUES (?, ?)", guildID, channelID)
-	return err
-}
-
-func (d *DB) RemoveExcludedChannel(guildID, channelID string) error {
-	_, err := d.conn.Exec("DELETE FROM excluded_channels WHERE guild_id = ? AND channel_id = ?", guildID, channelID)
-	return err
-}
-
-func (d *DB) IsChannelExcluded(guildID, channelID string) (bool, error) {
-	var count int
-	err := d.conn.QueryRow("SELECT COUNT(*) FROM excluded_channels WHERE guild_id = ? AND channel_id = ?", guildID, channelID).Scan(&count)
-	if err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
-func (d *DB) ListExcludedChannels(guildID string) ([]string, error) {
-	rows, err := d.conn.Query("SELECT channel_id FROM excluded_channels WHERE guild_id = ?", guildID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var channels []string
-	for rows.Next() {
-		var ch string
-		if err := rows.Scan(&ch); err != nil {
-			return nil, err
-		}
-		channels = append(channels, ch)
-	}
-	return channels, rows.Err()
 }
 
 // --- Starboard and sobboard ---
@@ -694,27 +560,44 @@ func boardTable(board string) (string, error) {
 	return board, nil
 }
 
-func (d *DB) GetBoardEntry(board, originalMsgID string) (*BoardEntry, error) {
+const boardColumns = "id, original_msg_id, starboard_msg_id, channel_id, guild_id, author_id, content, star_count, timestamp"
+
+func scanBoardEntry(row scanner) (*BoardEntry, error) {
+	var entry BoardEntry
+	err := row.Scan(&entry.ID, &entry.OriginalMsgID, &entry.StarboardMsgID, &entry.ChannelID, &entry.GuildID, &entry.AuthorID, &entry.Content, &entry.StarCount, &entry.Timestamp)
+	if err != nil {
+		return nil, err
+	}
+	return &entry, nil
+}
+
+// boardEntryBy returns nil when no row has value in column.
+func (d *DB) boardEntryBy(board, column, value string) (*BoardEntry, error) {
 	table, err := boardTable(board)
 	if err != nil {
 		return nil, err
 	}
-	var entry BoardEntry
-	var starboardMsgID sql.NullString
-	err = d.conn.QueryRow(
-		fmt.Sprintf("SELECT id, original_msg_id, starboard_msg_id, channel_id, guild_id, author_id, content, star_count, timestamp FROM %s WHERE original_msg_id = ?", table),
-		originalMsgID,
-	).Scan(&entry.ID, &entry.OriginalMsgID, &starboardMsgID, &entry.ChannelID, &entry.GuildID, &entry.AuthorID, &entry.Content, &entry.StarCount, &entry.Timestamp)
+	entry, err := scanBoardEntry(d.conn.QueryRow(fmt.Sprintf("SELECT %s FROM %s WHERE %s = ?", boardColumns, table, column), value))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
+	return entry, err
+}
+
+func (d *DB) GetBoardEntry(board, originalMsgID string) (*BoardEntry, error) {
+	return d.boardEntryBy(board, "original_msg_id", originalMsgID)
+}
+
+func (d *DB) GetBoardEntryByStarboardMsgID(board, starboardMsgID string) (*BoardEntry, error) {
+	return d.boardEntryBy(board, "starboard_msg_id", starboardMsgID)
+}
+
+func (d *DB) GetAllBoardEntries(board string) ([]*BoardEntry, error) {
+	table, err := boardTable(board)
 	if err != nil {
 		return nil, err
 	}
-	if starboardMsgID.Valid {
-		entry.StarboardMsgID = &starboardMsgID.String
-	}
-	return &entry, nil
+	return queryAll(d, scanBoardEntry, fmt.Sprintf("SELECT %s FROM %s", boardColumns, table))
 }
 
 func (d *DB) AddBoardEntry(board, originalMsgID, channelID, guildID, authorID, content string, starCount int, timestamp int64) (*BoardEntry, error) {
@@ -771,56 +654,4 @@ func (d *DB) DeleteBoardEntry(board, originalMsgID string) error {
 	}
 	_, err = d.conn.Exec(fmt.Sprintf("DELETE FROM %s WHERE original_msg_id = ?", table), originalMsgID)
 	return err
-}
-
-func (d *DB) GetBoardEntryByStarboardMsgID(board, starboardMsgID string) (*BoardEntry, error) {
-	table, err := boardTable(board)
-	if err != nil {
-		return nil, err
-	}
-	var entry BoardEntry
-	var sbMsgID sql.NullString
-	err = d.conn.QueryRow(
-		fmt.Sprintf("SELECT id, original_msg_id, starboard_msg_id, channel_id, guild_id, author_id, content, star_count, timestamp FROM %s WHERE starboard_msg_id = ?", table),
-		starboardMsgID,
-	).Scan(&entry.ID, &entry.OriginalMsgID, &sbMsgID, &entry.ChannelID, &entry.GuildID, &entry.AuthorID, &entry.Content, &entry.StarCount, &entry.Timestamp)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if sbMsgID.Valid {
-		entry.StarboardMsgID = &sbMsgID.String
-	}
-	return &entry, nil
-}
-
-func (d *DB) GetAllBoardEntries(board string) ([]*BoardEntry, error) {
-	table, err := boardTable(board)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := d.conn.Query(
-		fmt.Sprintf("SELECT id, original_msg_id, starboard_msg_id, channel_id, guild_id, author_id, content, star_count, timestamp FROM %s", table),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var entries []*BoardEntry
-	for rows.Next() {
-		var entry BoardEntry
-		var sbMsgID sql.NullString
-		err := rows.Scan(&entry.ID, &entry.OriginalMsgID, &sbMsgID, &entry.ChannelID, &entry.GuildID, &entry.AuthorID, &entry.Content, &entry.StarCount, &entry.Timestamp)
-		if err != nil {
-			return nil, err
-		}
-		if sbMsgID.Valid {
-			entry.StarboardMsgID = &sbMsgID.String
-		}
-		entries = append(entries, &entry)
-	}
-	return entries, rows.Err()
 }

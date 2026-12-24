@@ -2,7 +2,6 @@ package discord
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
@@ -154,37 +153,6 @@ func garminHardwareToolRequested(messages []cmd.GarminAIMessage) string {
 	return ""
 }
 
-func garminHardwareQuery(messages []cmd.GarminAIMessage, name string) string {
-	query := strings.TrimSpace(garminUserText(messages))
-	for _, field := range strings.Fields(query) {
-		if strings.HasPrefix(field, "https://nanoreview.net/en/") || strings.HasPrefix(field, "https://technical.city/en/") {
-			return strings.TrimRight(field, ",.?!>)")
-		}
-	}
-	// Follow-up questions retain the last product rather than searching for
-	// phrases like "what about its memory" as a new model name.
-	if !containsAnyGarminPhrase(strings.ToLower(query), "nanoreview", "technical.city", "technical city", "rtx ", "gtx ", "geforce ", "radeon ", "ryzen ", "threadripper ", "intel core ", "core ultra ", "epyc ", "snapdragon ", "dimensity ", "exynos ", "apple m1", "apple m2", "apple m3", "apple m4", "apple m5") {
-		for index := len(messages) - 2; index >= 0; index-- {
-			for _, call := range messages[index].ToolCalls {
-				if call.Function.Name == name {
-					var args garminToolArgs
-					if json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && args.Query != "" {
-						return args.Query
-					}
-				}
-			}
-		}
-	}
-	stop := map[string]bool{"garmin": true, "metrobot": true, "search": true, "look": true, "up": true, "find": true, "show": true, "give": true, "me": true, "the": true, "a": true, "an": true, "for": true, "of": true, "on": true, "from": true, "in": true, "please": true, "what": true, "whats": true, "are": true, "is": true, "does": true, "do": true, "tell": true, "about": true, "specs": true, "specifications": true, "benchmark": true, "benchmarks": true, "performance": true, "nanoreview": true, "technical": true, "city": true, "technical.city": true, "technicalcity": true, "cpu": true, "gpu": true, "phone": true, "laptop": true, "soc": true, "device": true, "graphics": true, "card": true, "details": true, "information": true, "with": true, "how": true, "many": true, "much": true, "vram": true, "has": true, "have": true, "memory": true, "clock": true, "cores": true, "frequency": true, "tdp": true}
-	var model []string
-	for _, field := range strings.Fields(query) {
-		if !stop[strings.ToLower(strings.Trim(field, ",.?!:;"))] {
-			model = append(model, field)
-		}
-	}
-	return truncateRunes(strings.Trim(strings.Join(model, " "), " ,.?!"), 200)
-}
-
 func garminGSMArenaRequested(messages []cmd.GarminAIMessage) bool {
 	prompt := garminExcludedDeviceSourcePattern.ReplaceAllString(strings.ToLower(garminUserText(messages)), "")
 	if strings.Contains(prompt, "gsmarena") {
@@ -215,27 +183,6 @@ func garminGSMArenaPhoneNamed(prompt string) bool {
 		"oppo", "vivo", "realme", "motorola", "nokia", "xperia", "nothing phone", "honor", "huawei", "tecno", "infinix")
 }
 
-func garminGSMArenaQuery(messages []cmd.GarminAIMessage) string {
-	query := garminUserText(messages)
-	if garminGSMArenaPhoneNamed(query) {
-		return truncateRunes(query, 200)
-	}
-	for index := len(messages) - 2; index >= 0; index-- {
-		for _, call := range messages[index].ToolCalls {
-			if call.Function.Name != "get_gsmarena_phone" {
-				continue
-			}
-			var args struct {
-				Query string `json:"query"`
-			}
-			if json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && strings.TrimSpace(args.Query) != "" {
-				return truncateRunes(args.Query+" "+query, 200)
-			}
-		}
-	}
-	return truncateRunes(query, 200)
-}
-
 func garminMathRequested(prompt string) bool {
 	prompt = strings.ToLower(prompt)
 	if !strings.ContainsAny(prompt, "0123456789⁰¹²³⁴⁵⁶⁷⁸⁹") {
@@ -243,23 +190,6 @@ func garminMathRequested(prompt string) bool {
 	}
 	return strings.ContainsAny(prompt, "+*/^×÷%=") || garminAIMathSubtractionPattern.MatchString(prompt) || strings.ContainsAny(prompt, "⁰¹²³⁴⁵⁶⁷⁸⁹") || containsAnyGarminPhrase(prompt,
 		"calculate", "arithmetic", "equation", "solve", "how much", "percent of", " plus ", " minus ", " times ", "divided by", "squared", "cubed")
-}
-
-func garminWebSearchRequested(prompt string) bool {
-	prompt = strings.ToLower(prompt)
-	if garminExplicitWebSearchRequested(prompt) {
-		return true
-	}
-	// Channel retrieval and incidental words like "find" or "latest" are not public-search requests.
-	if containsAnyGarminPhrase(prompt, "messages", "channel history", "conversation", "chat history", "who said", "what did we", "what we discussed") {
-		return false
-	}
-	if !strings.Contains(prompt, "?") && !containsAnyGarminPhrase(prompt, "what ", "what's ", "whats ", "who ", "when ", "where ", "how ", "tell me ", "show me ", "give me ", "get me ", "find ", "any news", "news about", "weather in") {
-		return false
-	}
-	padded := " " + prompt + " "
-	return containsAnyGarminPhrase(prompt, "news", "weather", "current price", "direct link", "latest release", "latest version") ||
-		containsAnyGarminPhrase(padded, " link ", " url ", " gif ", " image ", " images ", " website ")
 }
 
 func garminPublicWebSearchRequested(prompt string) bool {
