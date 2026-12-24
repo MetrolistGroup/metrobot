@@ -10,7 +10,6 @@ import (
 	"image/draw"
 	"image/gif"
 	"image/jpeg"
-	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -65,24 +64,9 @@ func garminGIFURL(rawURL string) bool {
 func fetchGarminGIFMiddleFrame(ctx context.Context, client *http.Client, imageURL string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	data, err := downloadBounded(ctx, discordMediaClient(client), "GIF", imageURL, garminGIFMaxBytes)
 	if err != nil {
 		return "", err
-	}
-	response, err := discordMediaClient(client).Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("GIF returned HTTP %d", response.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, garminGIFMaxBytes+1))
-	if err != nil {
-		return "", err
-	}
-	if len(data) > garminGIFMaxBytes {
-		return "", fmt.Errorf("GIF exceeds %d bytes", garminGIFMaxBytes)
 	}
 	return garminGIFMiddleFrame(data)
 }

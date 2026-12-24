@@ -10,7 +10,6 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
-	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -278,34 +277,11 @@ func fetchQuoteAvatar(client *http.Client, avatarURL string) (image.Image, error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, avatarURL, nil)
+	data, err := downloadBounded(ctx, client, "avatar", avatarURL, quoteMaxAvatar)
 	if err != nil {
 		return nil, err
 	}
-	response, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("avatar returned HTTP %d", response.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, quoteMaxAvatar+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > quoteMaxAvatar {
-		return nil, fmt.Errorf("avatar exceeds %d bytes", quoteMaxAvatar)
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
-		return nil, fmt.Errorf("invalid avatar dimensions %dx%d", cfg.Width, cfg.Height)
-	}
-	avatar, _, err := image.Decode(bytes.NewReader(data))
-	return avatar, err
+	return decodeBoundedImage("avatar", data, 16_000_000)
 }
 
 func renderQuote(text, name, replyName string, avatar image.Image) ([]byte, error) {

@@ -128,7 +128,11 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 		systemPrompt += "\n\n" + cmd.GarminEmbedInstructions
 	}
 	systemPrompt += "\n\n" + cmd.GarminComponentsInstructions
-	conversation := append([]cmd.GarminAIMessage(nil), copyGarminAIMessages(messages)...)
+	conversation := copyGarminAIMessages(messages)
+	silent := func() (*garminAIResult, error) {
+		result.Silent, result.Conversation = true, conversation
+		return result, nil
+	}
 	boundGarminEmojiImages(conversation)
 	if s == nil || s.Rest == nil {
 		prepareGarminGIFs(ctx, nil, conversation, b.Logger)
@@ -239,15 +243,11 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 		result.ToolCalls++
 		visible, output, _, _, failed := b.executeGarminAIToolIfVisible(ctx, s, m, call)
 		if !visible {
-			result.Silent = true
-			result.Conversation = conversation
-			return result, nil
+			return silent()
 		}
 		conversation = append(conversation, cmd.GarminAIMessage{Role: "tool", ToolCallID: call.ID, Content: truncateGarminAIToolResult(output)})
 		if failed {
-			result.Silent = true
-			result.Conversation = conversation
-			return result, nil
+			return silent()
 		}
 		publicLookupSources = append(publicLookupSources, output)
 		answerLinkSources = append(answerLinkSources, output)
@@ -272,9 +272,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 		result.ToolCalls++
 		visible, output, _, _, failed := b.executeGarminAIToolIfVisible(ctx, s, m, call)
 		if !visible {
-			result.Silent = true
-			result.Conversation = conversation
-			return result, nil
+			return silent()
 		}
 		if failed {
 			return nil, fmt.Errorf("selected support note is unavailable")
@@ -288,9 +286,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 	finalNudged := false
 	for round := 0; round < maxToolRounds; round++ {
 		if !b.garminMessageVisible(m.ChannelID.String(), m.ID.String()) {
-			result.Silent = true
-			result.Conversation = conversation
-			return result, nil
+			return silent()
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -325,9 +321,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 			channelOutput, channelErr := b.readGarminCommunityChannelContext(ctx, s, communityChannel, "", 15)
 			communityChannel = ""
 			if !b.garminMessageVisible(m.ChannelID.String(), m.ID.String()) {
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -356,9 +350,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 				result.ToolCalls++
 				visible, output, _, _, failed := b.executeGarminAIToolIfVisible(ctx, s, m, call)
 				if !visible {
-					result.Silent = true
-					result.Conversation = conversation
-					return result, nil
+					return silent()
 				}
 				if err := ctx.Err(); err != nil {
 					return nil, err
@@ -454,9 +446,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 			return nil, fmt.Errorf("AI provider returned no completion")
 		}
 		if !b.garminMessageVisible(m.ChannelID.String(), m.ID.String()) || (ambient && !b.garminAIAmbientRequestActive(m, ambientToken)) {
-			result.Silent = true
-			result.Conversation = conversation
-			return result, nil
+			return silent()
 		}
 
 		if err := ctx.Err(); err != nil {
@@ -498,9 +488,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 		conversation = append(conversation, assistantMessage)
 		if len(assistantMessage.ToolCalls) == 0 {
 			if parsedTextRepositoryCall {
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			if garminAITextActionLinePattern.MatchString(assistantMessage.Content) || garminAITextToolCallPattern.MatchString(assistantMessage.Content) || garminAITextGitHubAliasPattern.MatchString(assistantMessage.Content) || strings.Contains(strings.ToLower(assistantMessage.Content), "<function=") {
 				if reactions := parseGarminTextReactions(assistantMessage.Content); len(reactions) > 0 && garminToolAvailable(requestTools, "react_to_message") {
@@ -510,22 +498,16 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 						result.Interacted, _ = b.addGarminReactionsIfVisible(s, m, reactions)
 					}
 				}
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			answer := normalizeGarminAIAnswer(assistantMessage.Content)
 			if garminAISilentAnswer(answer) {
 				result.Unverified = appSupport && supportRetries > 0
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			answer = sanitizeGarminInternalToolDisclosure(garminUserText(messages), answer)
 			if ambient && !garminAmbientNeedsAnswer(garminUserText(messages)) {
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			if answer == "" {
 				return nil, fmt.Errorf("AI provider returned no final response")
@@ -537,9 +519,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 					conversation = append(conversation, cmd.GarminAIMessage{Role: "system", Content: "Your device-page draft was not sent because a URL was absent from the device source results. Use only exact device-page URLs returned by successful device lookups. Do not repeat the unsupported draft."})
 					continue
 				}
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			if (communityChannel != "" || len(pendingHistory) > 0) && !historyReady {
 				historyReady = true
@@ -551,9 +531,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 					if ctx.Err() != nil {
 						return nil, ctx.Err()
 					}
-					result.Silent = true
-					result.Conversation = conversation
-					return result, nil
+					return silent()
 				}
 			}
 			result.Conversation = conversation
@@ -634,9 +612,7 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 			}
 			visible, handled, actionErr := b.handleGarminAIMessageActionIfVisible(s, m, toolCall, ambientToken)
 			if !visible {
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			if actionErr != nil {
 				return nil, actionErr
@@ -644,15 +620,11 @@ Do not run a public search for casual chat or channel-history summaries. Never s
 			if handled {
 				result.Unverified = appSupport && supportRetries > 0
 				result.Interacted = toolCall.Function.Name == "react_to_message" || toolCall.Function.Name == "warn_user" || toolCall.Function.Name == "quote_message"
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			visible, output, skill, memoryUpdated, failed := b.executeGarminAIToolIfVisible(ctx, s, m, toolCall)
 			if !visible {
-				result.Silent = true
-				result.Conversation = conversation
-				return result, nil
+				return silent()
 			}
 			if toolCall.Function.Name == "read_channel_history" || toolCall.Function.Name == "read_community_channel" {
 				historyRetrieved = true

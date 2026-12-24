@@ -12,7 +12,6 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -134,35 +133,11 @@ func downloadImage(ctx context.Context, client *http.Client, imageURL string) (i
 	if !discordMediaURL(imageURL) {
 		return nil, errors.New("image is not hosted by Discord")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	data, err := downloadBounded(ctx, discordMediaClient(client), "image", imageURL, ocrOverlayMaxBytes)
 	if err != nil {
 		return nil, err
 	}
-	response, err := discordMediaClient(client).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("image returned HTTP %d", response.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, ocrOverlayMaxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > ocrOverlayMaxBytes {
-		return nil, fmt.Errorf("image exceeds %d bytes", ocrOverlayMaxBytes)
-	}
-	// Small compressed files can declare huge canvases; check dimensions before decoding pixels.
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if config.Width <= 0 || config.Height <= 0 || int64(config.Width)*int64(config.Height) > ocrOverlayMaxPixels {
-		return nil, fmt.Errorf("invalid image dimensions %dx%d", config.Width, config.Height)
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	return img, err
+	return decodeBoundedImage("image", data, ocrOverlayMaxPixels)
 }
 
 func drawOCROverlay(src image.Image, blocks []ocrBlock) ([]byte, error) {

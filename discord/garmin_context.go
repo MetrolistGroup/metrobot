@@ -27,6 +27,11 @@ type garminAIContext struct {
 	pendingSources []string
 }
 
+// sources lists every message this context was built from. Entries can be empty.
+func (c garminAIContext) sources() []string {
+	return append([]string{c.requestID, c.replyID}, c.pendingSources...)
+}
+
 const (
 	// Keep the legacy marker so summaries and omission notes stay out of support evidence.
 	garminAIConversationSummaryName  = "conversation_summary"
@@ -155,7 +160,7 @@ func (b *Bot) garminAIHistory(m *discord.Message, referenceID string, ambientOnl
 }
 
 func (b *Bot) garminContextVisibleLocked(retained garminAIContext) bool {
-	for _, id := range append([]string{retained.requestID, retained.replyID}, retained.pendingSources...) {
+	for _, id := range retained.sources() {
 		if id != "" && !b.garminMessageVisibleLocked(retained.channelID, id) {
 			return false
 		}
@@ -168,12 +173,12 @@ func (b *Bot) forgetDeletedGarminContexts(channelID, messageID string) {
 	b.garminAIMu.Lock()
 	defer b.garminAIMu.Unlock()
 	for id, retained := range b.garminAIContexts {
-		if retained.channelID == channelID && (retained.requestID == messageID || retained.replyID == messageID || slices.Contains(retained.pendingSources, messageID)) {
+		if retained.channelID == channelID && slices.Contains(retained.sources(), messageID) {
 			delete(b.garminAIContexts, id)
 		}
 	}
 	for key, retained := range b.garminAIUserContexts {
-		if retained.channelID == channelID && (retained.requestID == messageID || retained.replyID == messageID || slices.Contains(retained.pendingSources, messageID)) {
+		if retained.channelID == channelID && slices.Contains(retained.sources(), messageID) {
 			delete(b.garminAIUserContexts, key)
 			delete(b.garminAIAmbientBusy, key)
 		} else if retained.channelID == channelID && snowflakeID(messageID) > snowflakeID(retained.replyID) {
@@ -184,7 +189,7 @@ func (b *Bot) forgetDeletedGarminContexts(channelID, messageID string) {
 		}
 	}
 	for id, parent := range b.garminAIParents[channelID] {
-		if parent.requestID == messageID || parent.replyID == messageID || slices.Contains(parent.pendingSources, messageID) {
+		if slices.Contains(parent.sources(), messageID) {
 			if cancel := b.garminAIRequests[channelID][id]; cancel != nil {
 				cancel()
 			}
@@ -256,7 +261,7 @@ func (b *Bot) garminMessageVisible(channelID, messageID string) bool {
 
 func (b *Bot) garminMessageVisibleLocked(channelID, messageID string) bool {
 	if parent, ok := b.garminAIParents[channelID][messageID]; ok {
-		for _, id := range append([]string{parent.requestID, parent.replyID}, parent.pendingSources...) {
+		for _, id := range parent.sources() {
 			if time.Now().Before(b.garminDeletedMessages[channelID+"\x00"+id]) {
 				return false
 			}
@@ -292,7 +297,7 @@ func (b *Bot) garminMessageVisibleLocked(channelID, messageID string) bool {
 		return false
 	}
 	if parent, ok := b.garminAIParents[channelID][messageID]; ok {
-		for _, id := range append([]string{parent.requestID, parent.replyID}, parent.pendingSources...) {
+		for _, id := range parent.sources() {
 			if id != "" && uint64(snowflakeID(id)) <= cutoffSnowflake {
 				return false
 			}
