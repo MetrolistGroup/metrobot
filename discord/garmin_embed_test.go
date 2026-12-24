@@ -41,7 +41,7 @@ func TestHandleGarminAIEmbedReply(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			content, embed := test.content, test.embed
 			session := mustTestClient(t)
-			cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12}, Roles: []discord.Role{{ID: 13, Name: "member"}}}})
+			cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12}, Roles: []discord.Role{{ID: 13, Name: "member"}}}})
 			session.Caches.AddChannel(testChannel(t, map[string]any{"id": "200", "guild_id": "12", "name": "bots"}))
 			var delivered discord.MessageCreate
 			var deliveredText string

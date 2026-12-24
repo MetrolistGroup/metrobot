@@ -153,7 +153,7 @@ func TestAutomaticAppSupportHandoffRunsSupportAgent(t *testing.T) {
 	}
 	session.Rest = testREST(server.Client())
 	session.Rest.HTTPClient().Transport = rewriteDiscordTransport{base: session.Rest.HTTPClient().Transport, target: server.URL}
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Roles: []discord.Role{{ID: snowflakeID("100000000000000012"), Name: "@everyone"}}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Roles: []discord.Role{{ID: snowflakeID("100000000000000012"), Name: "@everyone"}}}})
 	session.Caches.AddChannel(testChannel(t, map[string]any{"id": garminAppSupportID, "guild_id": "100000000000000012", "name": "app-support"}))
 
 	calls := 0

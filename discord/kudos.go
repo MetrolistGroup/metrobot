@@ -425,7 +425,7 @@ func (b *Bot) finishBlackjack(g *blackjackGame) string {
 }
 
 func blackjackButtons(userID string, canDouble bool) []discord.LayoutComponent {
-	buttons := []discord.InteractiveComponent{
+	buttons := []discord.ActionRowSubComponent{
 		discord.ButtonComponent{Label: "Hit", Style: discord.ButtonStylePrimary, CustomID: blackjackComponentPrefix + "hit:" + userID},
 		discord.ButtonComponent{Label: "Stand", Style: discord.ButtonStyleSecondary, CustomID: blackjackComponentPrefix + "stand:" + userID},
 	}

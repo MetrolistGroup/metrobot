@@ -245,7 +245,7 @@ func TestCanManageMemberUsesGatewayCache(t *testing.T) {
 	member := func(id, role string) discord.Member {
 		return discord.Member{User: discord.User{ID: snowflakeID(id)}, RoleIDs: []snowflake.ID{snowflakeID(role)}}
 	}
-	cacheTestGuild(client, discord.GatewayGuild{RestGuild: discord.RestGuild{
+	cacheTestGuild(client, testGuild{RestGuild: discord.RestGuild{
 		Guild: discord.Guild{ID: 12, OwnerID: 99},
 		Roles: []discord.Role{{ID: 12}, {ID: snowflakeID(testBanRoleID), Permissions: discord.PermissionBanMembers, Position: 5}, {ID: snowflakeID(testPlainRoleID), Position: 1}, {ID: snowflakeID(testBotRoleID), Permissions: discord.PermissionBanMembers, Position: 8}},
 	}, Members: []discord.Member{member("42", testBanRoleID), member("56", testPlainRoleID), member(testBotUserID, testBotRoleID)}})

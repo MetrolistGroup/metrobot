@@ -416,7 +416,7 @@ func TestYouTubeSourceLinkIsRepostedAsUserThenDeleted(t *testing.T) {
 	session.Rest = testREST(server.Client())
 	session.Rest.HTTPClient().Transport = rewriteDiscordTransport{base: session.Rest.HTTPClient().Transport, target: server.URL}
 	session.Caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: snowflakeID("100000000000000002")}})
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
 	session.Caches.AddChannel(testChannel(t, map[string]any{"id": "100000000000000005", "guild_id": "100000000000000012", "type": discord.ChannelTypeGuildText}))
 
 	bot := &Bot{Config: testConfig(config.Config{DiscordGuildID: "100000000000000012"}), Logger: zap.NewNop()}

@@ -67,8 +67,13 @@ func testREST(client *http.Client) rest.Rest {
 	return rest.New(rest.NewClient("test", rest.WithHTTPClient(client)))
 }
 
-func cacheTestGuild(client *bot.Client, guild discord.GatewayGuild) {
-	client.Caches.AddGuild(guild.Guild)
+type testGuild struct {
+	discord.RestGuild
+	Members []discord.Member
+}
+
+func cacheTestGuild(client *bot.Client, guild testGuild) {
+	client.Caches.AddGuild(discord.CacheGuild{Guild: guild.Guild})
 	for _, role := range guild.Roles {
 		role.GuildID = guild.ID
 		client.Caches.AddRole(role)

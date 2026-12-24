@@ -24,7 +24,7 @@ func TestQuoteUsesServerDisplayNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
 
 	author := &discord.User{ID: snowflakeID("123456789012345678"), Username: "author-account", GlobalName: ptr("Author Global")}
 	mentioned := &discord.User{ID: snowflakeID("234567890123456789"), Username: "mentioned-account", GlobalName: ptr("Mention Global")}
@@ -295,7 +295,7 @@ func TestGarminQuoteAction(t *testing.T) {
 			if test.noHistory {
 				permissions = discord.PermissionViewChannel
 			}
-			cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{
+			cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{
 				Guild: discord.Guild{ID: *message.GuildID},
 				Roles: []discord.Role{{ID: *message.GuildID, Name: "@everyone", Permissions: permissions}},
 			}})

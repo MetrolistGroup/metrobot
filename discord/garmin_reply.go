@@ -94,7 +94,7 @@ func (b *Bot) sendGarminReply(s *bot.Client, m *discord.Message, content string)
 	}
 	var components []discord.LayoutComponent
 	if embed != nil && len(embed.Buttons) > 0 {
-		var buttons []discord.InteractiveComponent
+		var buttons []discord.ActionRowSubComponent
 		for _, button := range embed.Buttons {
 			buttons = append(buttons, discord.NewLinkButton(button.Label, button.URL))
 		}

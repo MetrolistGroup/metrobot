@@ -84,7 +84,7 @@ func noteComponents(note notefmt.Rendered, name, prefix string, selected int) ([
 		if selected >= 0 {
 			body = append(body, discord.SeparatorComponent{}, discord.TextDisplayComponent{Content: "## " + faq.Items[selected].Question + "\n" + faq.Items[selected].Answer})
 		}
-		body = append(body, discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.StringSelectMenuComponent{CustomID: noteSelectCustomID(name), Placeholder: "Choose a question", MaxValues: 1, Options: options}}})
+		body = append(body, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.StringSelectMenuComponent{CustomID: noteSelectCustomID(name), Placeholder: "Choose a question", MaxValues: 1, Options: options}}})
 		count += 5
 	} else if layout := note.Layout; layout != nil {
 		if total+layout.TextLength() > 4000 {
@@ -106,7 +106,7 @@ func noteComponents(note notefmt.Rendered, name, prefix string, selected int) ([
 				}
 				body = append(body, discord.MediaGalleryComponent{Items: items})
 			case "buttons":
-				buttons := make([]discord.InteractiveComponent, len(c.Buttons))
+				buttons := make([]discord.ActionRowSubComponent, len(c.Buttons))
 				for i, button := range c.Buttons {
 					buttons[i] = discord.ButtonComponent{Style: discord.ButtonStyleLink, Label: button.Label, URL: button.URL}
 				}

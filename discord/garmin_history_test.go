@@ -48,7 +48,7 @@ func garminHistoryTestMessages(count int, content string) []map[string]any {
 func garminHistoryTestSession(t *testing.T, handler func(*http.Request) (string, error)) *bot.Client {
 	t.Helper()
 	session := mustTestClient(t)
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{
 		Guild: discord.Guild{ID: snowflakeID("100000000000000012")},
 		Roles: []discord.Role{
 			{ID: snowflakeID("100000000000000012"), Name: "@everyone", Permissions: discord.PermissionViewChannel | discord.PermissionReadMessageHistory | discord.PermissionSendMessages},

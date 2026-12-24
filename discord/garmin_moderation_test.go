@@ -71,7 +71,7 @@ func TestGarminWarningAction(t *testing.T) {
 			for _, role := range authority.roles {
 				roles = append(roles, discord.Role{ID: snowflakeID(role.id), Permissions: role.permissions, Position: role.position})
 			}
-			cacheTestGuild(client, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12, OwnerID: 99}, Roles: roles}})
+			cacheTestGuild(client, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12, OwnerID: 99}, Roles: roles}})
 			client.Caches.SetSelfUser(discord.OAuth2User{User: discord.User{ID: snowflakeID(testBotUserID)}})
 			client.Caches.AddChannel(testChannel(t, map[string]any{"id": "5", "guild_id": "12", "name": "chat"}))
 			var until time.Time

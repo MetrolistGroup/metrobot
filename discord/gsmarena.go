@@ -144,7 +144,7 @@ func gsmarenaComponents(phone gsmarena.Phone, active string) []discord.LayoutCom
 		discord.TextDisplayComponent{Content: body},
 		discord.SeparatorComponent{},
 		gsmarenaPageSelect(phone.ID, page.name),
-		discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.ButtonComponent{Label: "View on GSMArena", Style: discord.ButtonStyleLink, URL: phone.URL}}},
+		discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.ButtonComponent{Label: "View on GSMArena", Style: discord.ButtonStyleLink, URL: phone.URL}}},
 	)}
 	return []discord.LayoutComponent{container}
 }
@@ -154,7 +154,7 @@ func gsmarenaPageSelect(phoneID int64, active string) discord.ActionRowComponent
 	for index, page := range gsmarenaPages {
 		options[index] = discord.StringSelectMenuOption{Label: page.name, Value: page.name, Default: page.name == active}
 	}
-	return discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.StringSelectMenuComponent{
+	return discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.StringSelectMenuComponent{
 		CustomID:    gsmarenaComponentPrefix + strconv.FormatInt(phoneID, 10),
 		Placeholder: "Choose a specification category",
 		MaxValues:   1,

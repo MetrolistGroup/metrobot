@@ -204,7 +204,7 @@ func TestBoardCategoryExclusionsIncludeThreads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
 
 	ignoredCategory := "1441100425595195442"
 	for _, channel := range []discord.GuildChannel{testChannel(t, map[string]any{"id": "100000000000000008", "guild_id": "100000000000000012", "parent_id": ignoredCategory, "type": discord.ChannelTypeGuildText}), testChannel(t, map[string]any{"id": "100000000000000034", "guild_id": "100000000000000012", "parent_id": ignoredCategory, "type": discord.ChannelTypeGuildText}), testChannel(t, map[string]any{"id": "100000000000000054", "guild_id": "100000000000000012", "parent_id": "100000000000000034", "type": discord.ChannelTypeGuildPublicThread})} {

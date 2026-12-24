@@ -410,7 +410,7 @@ func helpComponents(page int) ([]discord.LayoutComponent, bool) {
 		discord.TextDisplayComponent{Content: "# Metrobot help\n## " + helpPages[page].title + "\n" + helpPages[page].body},
 		discord.SeparatorComponent{},
 		discord.TextDisplayComponent{Content: fmt.Sprintf("-# Page %d of %d", page+1, len(helpPages))},
-		discord.ActionRowComponent{Components: []discord.InteractiveComponent{
+		discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{
 			discord.ButtonComponent{Label: "Previous", Style: discord.ButtonStyleSecondary, CustomID: helpComponentPrefix + strconv.Itoa(previous), Disabled: page == 0},
 			discord.ButtonComponent{Label: "Next", Style: discord.ButtonStyleSecondary, CustomID: helpComponentPrefix + strconv.Itoa(next), Disabled: page == len(helpPages)-1},
 		}},

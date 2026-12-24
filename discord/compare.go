@@ -286,11 +286,11 @@ func compareComponents(source string, first, second hardwareDevice, active strin
 		for n, page := range pages {
 			options[n] = discord.StringSelectMenuOption{Label: truncateRunes(page, 100), Value: strconv.Itoa(n), Default: n == index}
 		}
-		components = append(components, discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.StringSelectMenuComponent{
+		components = append(components, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.StringSelectMenuComponent{
 			CustomID: customID, Placeholder: "Choose a specification category", MaxValues: 1, Options: options,
 		}}})
 	}
-	components = append(components, discord.ActionRowComponent{Components: []discord.InteractiveComponent{
+	components = append(components, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{
 		discord.ButtonComponent{Label: "View A", Style: discord.ButtonStyleLink, URL: first.URL},
 		discord.ButtonComponent{Label: "View B", Style: discord.ButtonStyleLink, URL: second.URL},
 	}})

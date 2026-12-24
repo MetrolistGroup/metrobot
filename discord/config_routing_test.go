@@ -82,7 +82,7 @@ func TestCustomDiscordRoutingStaysPerBot(t *testing.T) {
 	}
 
 	session := mustTestClient(t)
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12}}})
 	for _, channel := range []map[string]any{
 		{"id": "201", "guild_id": "12", "type": discord.ChannelTypeGuildText},
 		{"id": "204", "guild_id": "12", "parent_id": "201", "type": discord.ChannelTypeGuildPublicThread},

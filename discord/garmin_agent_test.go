@@ -1166,7 +1166,7 @@ func TestReadGarminChannelBacklogIncludesImagesAndHonorsCutoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Roles: []discord.Role{{ID: snowflakeID("100000000000000036"), Name: "she/her"}}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Roles: []discord.Role{{ID: snowflakeID("100000000000000036"), Name: "she/her"}}}})
 	session.Rest = testREST(&http.Client{Transport: garminRoundTripFunc(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Query().Get("limit") != "20" || request.URL.Query().Get("before") != "200" {
 			t.Fatalf("backlog query = %s",
@@ -1250,7 +1250,7 @@ func TestGarminDiscordContextIncludesRepliedMessage(t *testing.T) {
 
 func TestGarminDiscordContextIncludesChannelRolesAndPronouns(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")},
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")},
 		Roles: []discord.Role{{ID: snowflakeID("100000000000000042"), Name: "they/them"}, {ID: snowflakeID("100000000000000043"), Name: "team"}}},
 		Members: []discord.Member{{
 			User: discord.User{ID: snowflakeID("876543210987654321"), Username: "history_user"}, Nick: ptr("History User"), RoleIDs: []snowflake.ID{snowflakeID("100000000000000043")},

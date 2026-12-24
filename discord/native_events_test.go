@@ -93,7 +93,7 @@ func TestNativePartialUpdatesPreserveOmittedFieldsAndClearExplicitFields(t *test
 		Content: "original text", CreatedAt: time.Now().UTC().Truncate(time.Second),
 		Attachments: []discord.Attachment{{ID: 500, Filename: "evidence.txt", URL: "https://example.com/evidence.txt"}},
 		Embeds:      []discord.Embed{{Title: "original embed"}},
-		Components: []discord.LayoutComponent{discord.ActionRowComponent{Components: []discord.InteractiveComponent{
+		Components: []discord.LayoutComponent{discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{
 			discord.ButtonComponent{CustomID: "evidence", Label: "Evidence", Style: discord.ButtonStylePrimary},
 		}}},
 	}

@@ -201,11 +201,11 @@ func hardwareComponents(source string, device hardwareDevice, active string) []d
 		for index, page := range pages {
 			options = append(options, discord.StringSelectMenuOption{Label: truncateRunes(page, 100), Value: fmt.Sprint(index), Default: index == activeIndex})
 		}
-		components = append(components, discord.SeparatorComponent{}, discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.StringSelectMenuComponent{
+		components = append(components, discord.SeparatorComponent{}, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.StringSelectMenuComponent{
 			CustomID: "hw:" + source + ":" + device.Slug, Placeholder: "Choose a specification category", MaxValues: 1, Options: options,
 		}}})
 	}
-	components = append(components, discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.ButtonComponent{Label: "View on " + hardwareSource(source), Style: discord.ButtonStyleLink, URL: device.URL}}})
+	components = append(components, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.ButtonComponent{Label: "View on " + hardwareSource(source), Style: discord.ButtonStyleLink, URL: device.URL}}})
 	return []discord.LayoutComponent{discord.ContainerComponent{Components: components}}
 }
 

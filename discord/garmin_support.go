@@ -117,7 +117,7 @@ func (b *Bot) sendGarminAppSupportReplyAndRememberIfVisible(s *bot.Client, m *di
 
 func (b *Bot) sendGarminAppSupportReply(s *bot.Client, m *discord.Message, content, noteName string) (*discord.Message, string) {
 	if layout, ok := garminLayoutReply(content); ok && noteName != "" {
-		reply, err := b.sendGarminLayoutReply(s, m, layout, discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.ButtonComponent{
+		reply, err := b.sendGarminLayoutReply(s, m, layout, discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.ButtonComponent{
 			Label: "More from this note", Style: discord.ButtonStyleSecondary, CustomID: noteMoreCustomID(noteName),
 		}}})
 		if err == nil {
@@ -140,7 +140,7 @@ func (b *Bot) sendGarminAppSupportReply(s *bot.Client, m *discord.Message, conte
 			MessageReference: &discord.MessageReference{MessageID: snowflakePtr(m.ID.String())},
 			Components: []discord.LayoutComponent{discord.ContainerComponent{Components: []discord.ContainerSubComponent{
 				discord.TextDisplayComponent{Content: content},
-				discord.ActionRowComponent{Components: []discord.InteractiveComponent{discord.ButtonComponent{
+				discord.ActionRowComponent{Components: []discord.ActionRowSubComponent{discord.ButtonComponent{
 					Label: "More from this note", Style: discord.ButtonStyleSecondary, CustomID: noteMoreCustomID(noteName),
 				}}},
 			}}},

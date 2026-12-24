@@ -324,7 +324,7 @@ func TestGarminContextResetHidesPriorMessagesAndClearsChains(t *testing.T) {
 
 func TestGarminAIAmbientDisabledInGeneral(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
 
 	for _, channel := range []discord.GuildChannel{testChannel(t, map[string]any{"id": garminGeneralID, "guild_id": "100000000000000012"}), testChannel(t, map[string]any{"id": "100000000000000011", "guild_id": "100000000000000012", "parent_id": garminGeneralID, "type": discord.ChannelTypeGuildPublicThread}), testChannel(t, map[string]any{"id": garminChatThreadID, "guild_id": "100000000000000012", "parent_id": garminGeneralID, "type": discord.ChannelTypeGuildPublicThread}), testChannel(t, map[string]any{"id": garminBotsID, "guild_id": "100000000000000012", "type": discord.ChannelTypeGuildText})} {
 		state.Caches.AddChannel(channel)
@@ -370,7 +370,7 @@ func TestGarminAIAmbientReplyPolicy(t *testing.T) {
 
 func TestRenderGarminGuildEmojisUsesOnlyLiveAvailableNames(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{ID: snowflakeID("1"), Name: "glup", Available: true}, {ID: snowflakeID("2"), Name: "soggy~1", Available: true, Animated: true}, {ID: snowflakeID("3"), Name: "gone", Available: false}}}})
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{ID: snowflakeID("1"), Name: "glup", Available: true}, {ID: snowflakeID("2"), Name: "soggy~1", Available: true, Animated: true}, {ID: snowflakeID("3"), Name: "gone", Available: false}}}})
 
 	session := state
 	got := renderGarminGuildEmojis(session, "100000000000000012", "i love :glup: and <:soggy~1:999>, not :gone: or :fake:")
@@ -382,7 +382,7 @@ func TestRenderGarminGuildEmojisUsesOnlyLiveAvailableNames(t *testing.T) {
 
 func TestRenderGarminGuildEmojisRepairsMissingClosingColon(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{
 		ID: snowflakeID("1"), Name: "hm", Available: true,
 	}}}})
 
@@ -404,7 +404,7 @@ func TestRenderGarminGuildEmojisRefreshesStaleState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{ID: snowflakeID("100000000000000028"), Name: "glup", Available: true}}}})
+	cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{ID: snowflakeID("100000000000000028"), Name: "glup", Available: true}}}})
 	session.Rest = testREST(&http.Client{Transport: garminRoundTripFunc(func(request *http.Request) (*http.Response, error) {
 		body := `[{"id":"100000000000000025","name":"glup","available":true}]`
 
@@ -418,7 +418,7 @@ func TestRenderGarminGuildEmojisRefreshesStaleState(t *testing.T) {
 
 func TestGarminEmojiToolsListAndViewLiveGuildEmojis(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{ID: snowflakeID("1"), Name: "glup", Available: true}, {ID: snowflakeID("2"), Name: "soggy~1", Available: true, Animated: true}}}})
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}, Emojis: []discord.Emoji{{ID: snowflakeID("1"), Name: "glup", Available: true}, {ID: snowflakeID("2"), Name: "soggy~1", Available: true, Animated: true}}}})
 
 	session := state
 	bot := &Bot{}
@@ -437,7 +437,7 @@ func TestGarminEmojiToolsListAndViewLiveGuildEmojis(t *testing.T) {
 
 func TestGarminThreadUnderGeneralUsesGeneralPrompt(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
 	state.Caches.AddChannel(testChannel(t, map[string]any{"id": garminGeneralID, "guild_id": "100000000000000012", "name": "general"}))
 	state.Caches.AddChannel(testChannel(t, map[string]any{"id": "100000000000000011", "guild_id": "100000000000000012", "parent_id": garminGeneralID, "name": "thread", "type": discord.ChannelTypeGuildPublicThread}))
 
@@ -449,7 +449,7 @@ func TestGarminThreadUnderGeneralUsesGeneralPrompt(t *testing.T) {
 
 func TestGarminChatThreadUnderGeneralAllowsNormalReplies(t *testing.T) {
 	state := mustTestClient(t)
-	cacheTestGuild(state, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
+	cacheTestGuild(state, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("100000000000000012")}}})
 	state.Caches.AddChannel(testChannel(t, map[string]any{"id": garminGeneralID, "guild_id": "100000000000000012", "name": "general"}))
 	state.Caches.AddChannel(testChannel(t, map[string]any{"id": garminChatThreadID, "guild_id": "100000000000000012", "parent_id": garminGeneralID, "name": "thread", "type": discord.ChannelTypeGuildPublicThread}))
 
@@ -529,7 +529,7 @@ func TestHandleGarminAIGeneralReplyPreservesCompleteAnswer(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			session := mustTestClient(t)
-			cacheTestGuild(session, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12}, Roles: []discord.Role{{ID: 13, Name: "member"}}}})
+			cacheTestGuild(session, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: 12}, Roles: []discord.Role{{ID: 13, Name: "member"}}}})
 			session.Caches.AddChannel(testChannel(t, map[string]any{"id": garminGeneralID, "guild_id": "12", "name": "general"}))
 			var delivered deliveredNote
 			session.Rest = testREST(&http.Client{Transport: garminRoundTripFunc(func(r *http.Request) (*http.Response, error) {

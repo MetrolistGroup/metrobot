@@ -114,7 +114,7 @@ func (d *DiscordBanner) guild() (*discord.RestGuild, error) {
 	if caches := d.session.Caches; caches != nil {
 		if guild, ok := caches.Guild(snowflakeID(d.guildID)); ok {
 			if roles := slices.Collect(caches.Roles(guild.ID)); len(roles) > 0 {
-				return &discord.RestGuild{Guild: guild, Roles: roles}, nil
+				return &discord.RestGuild{Guild: guild.Guild, Roles: roles}, nil
 			}
 		}
 	}

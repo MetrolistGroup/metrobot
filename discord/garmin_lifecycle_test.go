@@ -27,7 +27,7 @@ func lifecycleMessage(id string) *discord.Message {
 func lifecycleClient(t *testing.T, send func() (string, error)) *bot.Client {
 	t.Helper()
 	client := mustTestClient(t)
-	cacheTestGuild(client, discord.GatewayGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("12")}, Roles: []discord.Role{{ID: snowflakeID("12"), Name: "everyone"}}}})
+	cacheTestGuild(client, testGuild{RestGuild: discord.RestGuild{Guild: discord.Guild{ID: snowflakeID("12")}, Roles: []discord.Role{{ID: snowflakeID("12"), Name: "everyone"}}}})
 	client.Caches.AddChannel(testChannel(t, map[string]any{"id": "5", "guild_id": "12"}))
 	client.Rest = testREST(&http.Client{Transport: garminRoundTripFunc(func(r *http.Request) (*http.Response, error) {
 		body := ""

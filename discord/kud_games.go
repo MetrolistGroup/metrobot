@@ -261,7 +261,7 @@ func (g *kudGame) render() []discord.LayoutComponent {
 			body += "Cash out for **" + kudMoney(g.payout()) + "**, or pick another tile."
 		}
 		for row := range 4 {
-			buttons := make([]discord.InteractiveComponent, 0, 4)
+			buttons := make([]discord.ActionRowSubComponent, 0, 4)
 			for col := range 4 {
 				index := row*4 + col
 				label, style := fmt.Sprintf("%c%d", 'A'+row, col+1), discord.ButtonStyleSecondary
