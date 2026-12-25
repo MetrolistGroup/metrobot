@@ -152,7 +152,7 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 		b.handleKillLeaderboard(s, m)
 		return
 	}
-	if strings.EqualFold(content, "ok garmin kill") || strings.EqualFold(content, "France Modération guillotine") {
+	if isKillTrigger(content) {
 		b.handleGarminKill(s, m)
 		return
 	}
@@ -289,6 +289,14 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 
 	// Execute the command directly
 	b.executePrefixCommand(s, m.ChannelID.String(), m.Author.ID.String(), action, commandArgs, targetID)
+}
+
+func isKillTrigger(content string) bool {
+	return slices.ContainsFunc([]string{
+		"ok garmin kill",
+		"France Modération guillotine",
+		"English Moderation firing squad",
+	}, func(trigger string) bool { return strings.EqualFold(content, trigger) })
 }
 
 func (b *Bot) handleGarminKill(s *bot.Client, m *discord.Message) {

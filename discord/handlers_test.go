@@ -267,11 +267,7 @@ func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
 	session.Caches.AddChannel(testChannel(t, map[string]any{"id": "100000000000000005", "guild_id": "100000000000000012"}))
 
 	bot := &Bot{DB: database, Config: testConfig(config.Config{DiscordGuildID: "100000000000000012"}), Logger: zap.NewNop()}
-	message := func(author string, reply bool, french bool) *discord.Message {
-		content := "ok garmin kill"
-		if french {
-			content = "France Modération guillotine"
-		}
+	message := func(author string, reply bool, content string) *discord.Message {
 		m := &discord.Message{ID: snowflakeID("100000000000000006"), GuildID: snowflakePtr("100000000000000012"), ChannelID: snowflakeID("100000000000000005"), Content: content, Author: discord.User{ID: snowflakeID(author)}}
 
 		switch author {
@@ -286,7 +282,7 @@ func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
 		return m
 	}
 
-	bot.onMessageCreate(session, message("100000000000000049", true, false))
+	bot.onMessageCreate(session, message("100000000000000049", true, "ok garmin kill"))
 	if len(requests) != 3 {
 		t.Fatalf("staff reply made %d requests, want timeout, deletion, and response: %v", len(requests), requests)
 	}
@@ -295,10 +291,10 @@ func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
 	}
 
 	// Deployment roles without Moderate Members grant nothing, even when the message member still lists them.
-	bot.onMessageCreate(session, message("100000000000000007", true, false))
-	bot.onMessageCreate(session, message("100000000000000024", true, false))
-	bot.onMessageCreate(session, message("100000000000000056", true, false))
-	bot.onMessageCreate(session, message("100000000000000049", false, false))
+	bot.onMessageCreate(session, message("100000000000000007", true, "ok garmin kill"))
+	bot.onMessageCreate(session, message("100000000000000024", true, "ok garmin kill"))
+	bot.onMessageCreate(session, message("100000000000000056", true, "ok garmin kill"))
+	bot.onMessageCreate(session, message("100000000000000049", false, "ok garmin kill"))
 	if len(requests) != 3 {
 		t.Fatalf("unauthorized or non-reply command made requests: %v", requests[3:])
 	}
@@ -306,32 +302,30 @@ func TestGarminKillRequiresAuthorizedReplyAndUsesUserTimeout(t *testing.T) {
 	// Revoking Moderate Members takes effect once the gateway delivers the member update.
 	authority.members["100000000000000049"] = nil
 	session.Caches.AddMember(discord.Member{GuildID: snowflakeID("100000000000000012"), User: discord.User{ID: snowflakeID("100000000000000049")}})
-	bot.onMessageCreate(session, message("100000000000000049", true, false))
+	bot.onMessageCreate(session, message("100000000000000049", true, "ok garmin kill"))
 	if len(requests) != 3 {
 		t.Fatalf("revoked staff made requests: %v", requests[3:])
 	}
 	authority.members["100000000000000049"] = []string{"100000000000000049"}
 	session.Caches.AddMember(discord.Member{GuildID: snowflakeID("100000000000000012"), User: discord.User{ID: snowflakeID("100000000000000049")}, RoleIDs: []snowflake.ID{snowflakeID("100000000000000049")}})
-	// tests the french variation "France Modération guillotine" with staff permissions
-	// non-reply version
-	bot.onMessageCreate(session, message("100000000000000049", false, true))
-	if len(requests) != 3 {
-		t.Fatalf("unauthorized or non-reply command made requests: %v", requests[3:])
-	}
-	if remaining := timeouts[0]; remaining < 25*time.Second || remaining > 35*time.Second {
-		t.Errorf("staff timeout duration = %s, want about 30s", remaining)
-	}
-	// reply version
-	bot.onMessageCreate(session, message("100000000000000049", true, true))
-	if len(requests) != 6 {
-		t.Fatalf("French staff reply made %d total requests, want 6: %v", len(requests), requests)
-	}
-	if remaining := timeouts[1]; remaining < 25*time.Second || remaining > 35*time.Second {
-		t.Errorf("staff timeout duration = %s, want about 30s", remaining)
+	for index, alias := range []string{"France Modération guillotine", "english moderation firing squad"} {
+		before := len(requests)
+		bot.onMessageCreate(session, message("100000000000000049", false, alias))
+		bot.onMessageCreate(session, message("100000000000000007", true, alias))
+		if len(requests) != before {
+			t.Fatalf("%q without a reply or permission made requests: %v", alias, requests[before:])
+		}
+		bot.onMessageCreate(session, message("100000000000000049", true, alias))
+		if len(requests) != before+3 {
+			t.Fatalf("%q staff reply made %d requests, want 3: %v", alias, len(requests)-before, requests[before:])
+		}
+		if remaining := timeouts[index+1]; remaining < 25*time.Second || remaining > 35*time.Second {
+			t.Errorf("%q timeout duration = %s, want about 30s", alias, remaining)
+		}
 	}
 	entries, err := database.KillLeaderboard(10)
-	if err != nil || !slices.Equal(entries, []db.KillEntry{{UserID: "100000000000000049", Kills: 2, Targets: 1, Points: 3}}) {
-		t.Fatalf("expected only the two authorized kills, got %+v, err = %v", entries, err)
+	if err != nil || !slices.Equal(entries, []db.KillEntry{{UserID: "100000000000000049", Kills: 3, Targets: 1, Points: 4}}) {
+		t.Fatalf("expected only the three authorized kills, got %+v, err = %v", entries, err)
 	}
 }
 
