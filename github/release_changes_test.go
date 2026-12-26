@@ -160,6 +160,38 @@ func TestReleaseEvidenceRejectsUnverifiedAndOversizedData(t *testing.T) {
 	}
 }
 
+func TestNightlyUsesReleaseCommitWhenTagLags(t *testing.T) {
+	stale, built := strings.Repeat("c", 40), strings.Repeat("b", 40)
+	compared := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/owner/repo":
+			fmt.Fprint(w, `{"private":false,"default_branch":"main"}`)
+		case r.URL.Path == "/repos/owner/repo/releases/latest":
+			fmt.Fprint(w, `{"tag_name":"v1"}`)
+		case r.URL.Path == "/repos/owner/repo/releases/tags/nightly":
+			fmt.Fprintf(w, `{"tag_name":"nightly","target_commitish":%q,"body":"private build notes, built from [%s](https://github.com/owner/repo/commit/%s)","assets":[{"name":"app.apk","state":"uploaded","browser_download_url":"https://github.com/owner/repo/releases/download/nightly/app.apk"}]}`, built, built[:7], built)
+		case r.URL.Path == "/repos/owner/repo/git/ref/tags/nightly":
+			fmt.Fprintf(w, `{"object":{"type":"commit","sha":%q}}`, stale)
+		case strings.HasPrefix(r.URL.Path, "/repos/owner/repo/compare/"):
+			compared = r.URL.Path
+			fmt.Fprintf(w, `{"status":"ahead","total_commits":1,"base_commit":{"sha":%q},"commits":[{"sha":%q,"commit":{"message":"fix downloads"}}]}`, strings.Repeat("a", 40), built)
+		default:
+			t.Errorf("unexpected read %s", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client := NewAssistantClient("", "owner", "repo")
+	client.apiBase, client.httpClient = server.URL, server.Client()
+	output, err := client.ChangesSinceRelease(context.Background(), "nightly", "")
+	if err != nil || !strings.HasSuffix(compared, "v1..."+built) || !strings.Contains(output, "fix downloads") {
+		t.Fatalf("compared %q: %s, %v", compared, output, err)
+	}
+	if strings.Contains(output, "private build notes") {
+		t.Fatal("release notes were copied into the evidence")
+	}
+}
+
 func TestAnnotatedNightlyTagResolvesToBuildCommit(t *testing.T) {
 	tag, head := strings.Repeat("c", 40), strings.Repeat("b", 40)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

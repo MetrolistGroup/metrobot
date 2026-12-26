@@ -19,6 +19,7 @@ type githubReleaseEvidence struct {
 	Published  *time.Time `json:"published_at,omitempty"`
 	Draft      bool       `json:"draft"`
 	Prerelease bool       `json:"prerelease"`
+	Body       string     `json:"body,omitempty"`
 	Assets     []struct {
 		Name  string `json:"name"`
 		State string `json:"state"`
@@ -59,7 +60,7 @@ func (c *AssistantClient) ChangesSinceRelease(ctx context.Context, ref, query st
 	if stable.Tag == "" || stable.Draft || stable.Prerelease {
 		return "", fmt.Errorf("latest stable release could not be verified")
 	}
-	stable.Assets = nil
+	stable.Assets, stable.Body = nil, ""
 	var nightly *githubReleaseEvidence
 	var head string
 	if ref == "nightly" {
@@ -74,9 +75,14 @@ func (c *AssistantClient) ChangesSinceRelease(ctx context.Context, ref, query st
 		if err != nil {
 			return "", err
 		}
+		// The release job can publish a new build before it moves the tag. The release notes name the built commit.
 		if !strings.EqualFold(head, nightly.Target) {
-			return "", fmt.Errorf("nightly tag does not match its declared build commit")
+			if !strings.Contains(strings.ToLower(nightly.Body), strings.ToLower(nightly.Target)) {
+				return "", fmt.Errorf("nightly tag does not match its declared build commit")
+			}
+			head = nightly.Target
 		}
+		nightly.Body = ""
 		assets := nightly.Assets[:0]
 		for _, asset := range nightly.Assets {
 			if asset.State == "uploaded" && asset.URL != "" && strings.HasSuffix(strings.ToLower(asset.Name), ".apk") {
