@@ -8,7 +8,7 @@ import (
 )
 
 func TestGarminPromptBudget(t *testing.T) {
-	chat, err := testBot().garminSystemPromptWithMemory("", false)
+	chat, err := testBot().garminSystemPrompt(false)
 	if err != nil {
 		t.Fatal(err)
 	}

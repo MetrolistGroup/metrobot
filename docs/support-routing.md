@@ -7,7 +7,9 @@ AI chat runs on Discord only. Telegram has no AI chat handler.
 Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-flash:floor` as `openrouter_model` and `perplexity/pplx-decider-flash-v1.2` as `openrouter_decision_model`. In `cmd/openrouter.go`, empty or legacy chat model values including `qwen/qwen3.7-flash` and `openai/gpt-5.4-nano` automatically resolve to `z-ai/glm-5.3-flash:floor`.
 
 - **Reasoning and tokens.** Chat and support cap output at 4,096 tokens, OCR at 768 tokens, and legacy chat triage at 128 tokens. GLM requires reasoning enabled, so chat, tool follow-ups, and OCR use `low` effort while `#app-support` uses `medium` effort.
-- **Provider routing.** Requests deny data collection, require supported parameters, sort `:floor` routes by price, and sort other routes by latency. Explicit prompt-cache markers apply only to Anthropic and listed DeepSeek or Qwen cache models.
+- **Provider routing.** Requests deny data collection, require supported parameters, sort `:floor` routes by price, and sort other routes by latency. The default GLM model tries `fireworks/spot/flex`, then `fireworks/flex`, then any other allowed provider. Explicit prompt-cache markers apply only to Anthropic and listed DeepSeek or Qwen cache models.
+- **Prompt cache.** Default GLM requests with the same system prompt share one `session_id`, a hash of the model and that prompt. This keeps them on one provider cache and holds no user or conversation data. Parts are sent in order of how rarely they change: tools, system prompt, `Reference` (shared memory and emoji names), earlier conversation, `Context`, newest messages, `Reminder`. Put anything that changes per request in `Context` or later, because one changed byte ends the cached part.
+- **Slow or empty replies.** A GLM request that times out or returns nothing is sent once more without the provider order, sorted by latency.
 - **Qwen decisions mode.** Setting `openrouter_decision_model` to `qwen/qwen3.7-flash` switches routing and evidence checks to OpenRouter chat completions with a validated `submit_decisions` tool schema because Qwen endpoints reject `tool_choice=required`. Routing disables reasoning, while evidence checks request a 512-token reasoning budget and map `problem == "none"` to `grounded` `1` or `0` instead of a second score.
 - **Unchecked legacy mode.** Leaving `openrouter_decision_model` empty uses chat-model triage in `#app-support` with no independent evidence check.
 
@@ -38,16 +40,18 @@ Generated `#app-support` drafts are checked against current conversation turns, 
 
 ## Tools, guides, and GitHub research
 
-Support runs isolated from the casual persona, stored base-prompt overrides, and shared memory, receiving only UTC message timestamps as Discord context. Seven guides cover `rpc`, `login`, `scrobbling`, `playlists`, `discovery`, `playback`, and `casting` via `load_support_guide`, leaving full platform and feature details in `load_skill`.
+A failed lookup or reaction is reported to the model, which can try once more or answer without it. Two failed lookups remove the tools for the final answer. A failed web search, private history read or memory change still ends in silence, because an answer would present unchecked facts.
 
-When a current `#app-support` message includes images, up to three images are transcribed before the agent runs under `[Text read from the attached image]` so text-only checks can read crash logs; failed transcription leaves the message unchanged. Support runs up to 4 tool rounds inside a 90-second timeout, caps each GitHub research tool at 3 calls, and grants at most one tool-free final nudge.
+Support runs isolated from the casual persona, stored base-prompt overrides, and shared memory, receiving only UTC message timestamps as Discord context. Eight guides cover `settings`, `login`, `playlists`, `playback`, `rpc`, `scrobbling`, `discovery`, and `casting` via `load_support_guide`, leaving full platform and feature details in `load_skill`.
+
+When a current `#app-support` message includes images, up to three images are transcribed before the agent runs under `[Text read from the attached image]` so text-only checks can read crash logs; failed transcription leaves the message unchanged. Support runs up to 4 tool rounds inside a 90-second timeout, caps each GitHub research tool at 3 calls, and grants at most two tool-free final nudges.
 
 GitHub tools read only public data from `MetrolistGroup/Metrolist`:
 
 - `search_metrolist_issues` and `get_metrolist_issue` fetch up to 8 recent comments with author associations. Only `OWNER`, `MEMBER`, and `COLLABORATOR` comments count as maintainer statements.
 - `search_metrolist_code` requires `github_token`. `get_metrolist_file` returns numbered lines around up to 4 matches.
 - `get_metrolist_status` returns repo status, latest release, and 5 tip commits.
-- `get_metrolist_changes` compares the latest stable release against `main` or `nightly`, scanning up to 300 commits and returning up to 10 matches within a 10 KiB payload and 2 MiB HTTP limit. When histories lack a common ancestor, it falls back to commits after the stable release timestamp. `nightly` checks resolve the tag SHA and require an uploaded APK.
+- `get_metrolist_changes` compares the latest stable release against `main` or `nightly`, scanning up to 300 commits and returning up to 10 matches within a 10 KiB payload and 2 MiB HTTP limit. When histories lack a common ancestor, it falls back to commits after the stable release timestamp. `nightly` checks resolve the tag SHA and require an uploaded APK. When the tag lags behind, the release target counts if the release text names the same SHA.
 - `get_metrolist_commit` inspects one 40-character SHA and up to 5 file patches. A matching patch confirmed inside a `nightly` comparison supports an in-place trial with an instability warning, never a backup request or a guarantee.
 
 ## Replies, embeds, and layouts
@@ -63,7 +67,7 @@ Static system prompts precede dynamic context and tool outputs, and `compactGarm
 
 Ordinary chat outside the configured general channel reads SQLite `garmin_base_system_prompt` if set, capped at 64 KiB via `GetGarminSystemPrompt`, `SetGarminSystemPrompt`, and `ResetGarminSystemPrompt`. Native Manage Server permission controls `/memory` and explicit safe agent `remember` requests. Shared memory in `garmin-memory.md` is lower-priority data capped at 16 KiB. Channel routing, readable community aliases, and channel descriptions come from `discord.ai` in the configuration.
 
-Channel conversations live in RAM for 24 hours with a 12-message sliding window, stripping legacy `conversation_summary` items and prepending an omission notice rather than running compaction. Image retention covers the newest 4 messages up to 8 images per request, pending-question lineage caps at 40 source IDs, and `/ctx-reset` cuts off prior channel context. When the router stays silent on an `#app-support` follow-up and confirms a solved problem at probability `>= 0.90`, `confirmed-fixes` records the dated Q and A newest-first up to 10 KiB.
+Channel conversations live in RAM for 24 hours with a 12-message sliding window, stripping legacy `conversation_summary` items and prepending an omission notice rather than running compaction. Image retention covers the newest 4 messages up to 8 images per request, pending-question lineage caps at 40 source IDs, and `/ctx-reset` cuts off prior channel context. The request copy labels each user message with the sender and time, such as `[ana, 14:02 UTC]`, because providers drop the API `name` field. Stored messages stay unlabelled, and typed labels lose their brackets. When the router stays silent on an `#app-support` follow-up and confirms a solved problem at probability `>= 0.90`, `confirmed-fixes` records the dated Q and A newest-first up to 10 KiB. The question holds the asker's last four messages at most, and needs at least four words.
 
 ## Limits, privacy, and maintenance
 
@@ -83,6 +87,8 @@ go vet ./...
 ```
 
 Paid non-posting live replays run when `METROBOT_SUPPORT_LIVE_CONFIG`, `METROBOT_SUPPORT_LIVE_NOTES`, and `METROBOT_SUPPORT_LIVE_REPORT` are set: `TestSupportAgentLive`, `TestSupportNoteMessagesLive`, `TestSupportEvidenceLive`, `TestSupportPlaybackAndCastingLive`, `TestSupportUpdateMessageLive`, `TestSupportImmersiveArtworkBrevityLive`, and `TestSupportSlowDownloadMessageLive`. Note that `cmd/openrouter.go` maps `qwen/qwen3.7-flash` to `z-ai/glm-5.3-flash:floor` for chat completions, so setting `openrouter_decision_model` to `qwen/qwen3.7-flash` exercises Qwen decisions with GLM answers unless another non-legacy chat model is configured.
+
+`TestGarminChatLive` replays ordinary chat with `METROBOT_CHAT_LIVE_CONFIG`, `_NOTES`, `_MEMORY`, and `_REPORT`, and records tokens and cost.
 
 `TestSupportDecisionsLive` evaluates routing using `METROBOT_DECISIONS_LIVE_CONFIG`, `_NOTES`, `_CASES`, `_REPORT`, and optional `_MODEL` against fixtures like `discord/testdata/support-decisions-eval.json`.
 

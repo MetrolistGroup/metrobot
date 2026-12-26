@@ -1,15 +1,18 @@
 # Playback support reference
 
-Scope: Metrolist v14 on Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux unless stated otherwise. The KMP rewrite is now Metrolist in the public MetrolistGroup/Metrolist repository. Menu details below come from pre-v14 source review, not v14 device tests, and may differ. Ask for platform/version and the visible label if needed.
+Checked against the v14.2.0 source. Also read the playback note for first checks and the logs note for collecting logs.
 
-Read the playback note for first checks and the logs note for platform-specific diagnostic collection.
+For Source error, buffering or 0:00, give one or two checks: try another song, try YouTube Music on the same connection, or close and reopen Metrolist. Audio quality is in Settings > Player and audio > Audio quality (Low, Auto, High). A check is not a diagnosis or a sure fix. If downloaded songs work and online songs fail, do not ask that again. It does not prove a network, account or extractor cause.
 
-For Source errors, buffering or 0:00, give one or two low-risk checks: another song, YouTube Music on the same connection, close/reopen, or another available audio-quality setting. Settings > Player > Audio quality is a 13.x Android path and may differ in v14. Checks are not diagnoses or guaranteed cures. If downloaded songs work, do not ask again; this narrows the symptom without proving a network, account or extractor cause.
+Other settings that explain a symptom:
+- "Sign in to YouTube Music to play this explicit track" means the song needs login.
+- Skipped quiet parts: Skip silence and Instant silence skip.
+- Songs jump after an error: Skip to the next song on error.
+- Volume differs between songs: Audio normalization and Loudness level.
+- Music stops when the app is swiped away: Stop music on task clear.
+- Music pauses at volume zero: Pause when media is muted.
+All are in Settings > Player and audio.
 
-After failed checks or a question about a fix, search official issues and read relevant maintainer comments. Compare published nightly with stable via get_metrolist_changes(ref=nightly), then inspect a matching SHA using get_metrolist_commit. Batch independent lookups; do not repeat successful searches. Issue closure, dependency bumps or unrelated exceptions do not prove a fix.
+If the checks failed or they ask about a fix, search official issues and read maintainer comments. Compare nightly with stable using get_metrolist_changes(ref=nightly), then read the matching commit. Say that a nightly has a fix only when the matching patch is in it. Offer it as a trial that installs over the app and may be unstable, with the returned link and without a promise. Nightly exists for Android, Windows x64 and Linux x64.
 
-Only a matching inspected patch in a published nightly supports a specific fix claim. A trial needs an in-place install and an instability warning. Do not ask for a backup first. Nightly publishes Android, Linux x64 and Windows x64 assets. Use actual returned links and do not promise success or infer inclusion from main alone. If no fix is established, ask for one reproducible example or the missing error/version.
-
-Use the current logs note for platform-specific playback and crash-log collection instead of historical menu labels. If the app will not open, ask for platform and exact crash behavior. If Android rejects an in-place update, ask for the installer error.
-
-Never request passwords, cookies, tokens, callback URLs, HARs, backups or credential-bearing logs/screenshots in chat or tools. Credentials belong only in the app. Never prescribe reinstalling, clearing app data or logout as routine troubleshooting. Back up before a source-supported destructive action.
+If nothing matches, ask for one song that fails, the exact error text and the app version. If the app does not open, ask for the platform and what the crash screen says. If Android refuses an update, ask for the installer message.

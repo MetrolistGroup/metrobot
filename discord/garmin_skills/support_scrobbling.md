@@ -1,18 +1,20 @@
 # Scrobbling setup reference
 
-Scope: Metrolist v14 on Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux unless stated otherwise. The KMP rewrite is now Metrolist in the public MetrolistGroup/Metrolist repository. Menu details below come from pre-v14 source review, not v14 device tests, and may differ. Ask for platform/version and the visible label if needed.
+Checked against the v14.2.0 source. Open the account picture > Integrations > the service.
 
-Metrolist v14 supports Last.fm and ListenBrainz. Now Playing is live status, not proof that a scrobble reached history. Start at account/profile > Integrations and choose the service; pre-v14 labels may differ.
+- Last.fm: Connect your Last.fm account > enter username and password in the app > Connect. Logged in as shows the account.
+- ListenBrainz: Connect with a ListenBrainz user token. Copy your own token from https://listenbrainz.org/settings/ into the app only.
+- Sonosphere: create a token on Sonosphere under Settings, Applications.
+- teal.fm: Connect your Atmosphere account with your handle and an app password.
 
-Pre-v14 rewrite:
-1. Last.fm > Connect your Last.fm account > Username and Password in the app's Connect Last.fm dialog > Connect. Confirm Logged in as, then Enable scrobbling. Now Playing updates is separate. No browser or token-copy step is needed for Last.fm.
-2. ListenBrainz > Connect with a ListenBrainz user token > Connect ListenBrainz. The User token link opens https://listenbrainz.org/settings/. Copy your own token only into the app's User token field, then Connect. Check Enable scrobbling. Do not invent website token-generation controls.
-3. Each service has its own switch. Show on Home changes display, not submission.
+Each service has its own switch to submit plays. Now Playing updates is separate: it shows the current song and is not a scrobble.
 
-Rewrite timing defaults were known duration of at least 30 seconds, then the lesser of 50% duration or 180 seconds of accumulated playing time. Unknown duration was ineligible; pauses did not count. Retryable failures persisted up to 200 pending entries total with oldest discarded; account/permanent failures did not retry. Disconnect/reconnect cleared that provider's queue, so never suggest it as a routine fix. These internals are historical, not a v14 reliability guarantee.
+When a play counts: by default the song must be at least 30 seconds long and play for half its length or 180 seconds, whichever comes first. So a 40-second song counts after 20 seconds. The page has Minimum song duration, Scrobble delay and Max delay.
 
-Historical standalone Android 13.x used Integrations > Last.fm integration > Log in with in-app Username/Password > Login, then Options > Enable scrobbling, default off. Its default minimum total duration was strictly greater than 30 seconds, with listening threshold min(50%, 180 seconds). A 40-second song needed 20 seconds of playback, not 30. It had no persisted offline queue. Do not apply this Last.fm-only scope or those defaults to v14.
+Not appearing:
+1. Check that the account is connected and its switch is on.
+2. Play a new song past the point above, then look at the history on the service, not at Now Playing.
+3. If Last.fm says to sign in again, do that. The app keeps those plays and sends them after you sign in.
+Plays while offline are sent later. Pause listening history in Settings > Privacy also matters: the app does not record plays while it is on. On iOS, plays while casting are not scrobbled.
 
-Check service connection and switch, then play a fresh known-duration track online and check history separately from Now Playing. Both services send title, artist, optional album/duration and playback-start time. Local/downloaded playback still needs network for submission. Ask for service, platform/version and non-secret error if unresolved.
-
-Never request passwords, cookies, tokens, callback URLs, HARs, backups or credential-bearing logs/screenshots in chat or tools. Credentials belong only in the app. Never prescribe reinstalling, clearing app data or logout as routine troubleshooting. Back up before a source-supported destructive action.
+Do not suggest disconnecting as a fix, because plays that wait to be sent can be lost. If it still fails, ask for the service, platform, app version and error text. Nobody should post a password or token.

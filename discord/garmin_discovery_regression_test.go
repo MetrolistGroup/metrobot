@@ -823,7 +823,7 @@ func TestGarminExplicitGitHubProjectSearchRequiresLookup(t *testing.T) {
 			}
 		}
 		if calls == 1 {
-			if len(request.Messages) != 1 || !strings.Contains(request.Context, "Call one of the supplied repository tools") {
+			if len(request.Messages) != 1 || !strings.Contains(request.Reminder, "Call one of the repository tools") {
 				t.Fatal("explicit GitHub project search lost its lookup requirement or forced a preflight")
 			}
 			return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Content: "INVENTED_PROJECTS"}}, nil
@@ -882,7 +882,7 @@ func TestGarminNamedGitHubCommitDiscoveryRequiresLookup(t *testing.T) {
 					}
 				}
 				if calls == 1 || mode == "repeated draft" {
-					if !strings.Contains(request.Context, "Use get_github_commits") {
+					if !strings.Contains(request.Reminder, "Use get_github_commits") {
 						t.Fatal("named GitHub commit discovery did not require current commit evidence")
 					}
 					return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Content: "INVENTED_COMMITS"}}, nil
@@ -891,7 +891,7 @@ func TestGarminNamedGitHubCommitDiscoveryRequiresLookup(t *testing.T) {
 					return garminHistoryTestCall("search_github_repositories", `{"query":"Metrolist"}`), nil
 				}
 				if calls == 3 {
-					if !strings.Contains(request.Context, "Use get_github_commits") || !strings.Contains(request.Messages[len(request.Messages)-1].Content, "MetrolistGroup/Metrolist") {
+					if !strings.Contains(request.Reminder, "Use get_github_commits") || !strings.Contains(request.Messages[len(request.Messages)-1].Content, "MetrolistGroup/Metrolist") {
 						t.Fatal("repository discovery satisfied or lost the pending commit requirement")
 					}
 					return garminHistoryTestCall("get_github_commits", `{"repository":"MetrolistGroup/Metrolist"}`), nil
@@ -929,7 +929,7 @@ func TestGarminCalculatorCanPrecedeAnotherPermittedTool(t *testing.T) {
 		calls++
 		switch calls {
 		case 1:
-			if !strings.Contains(request.Context, "calculator tool before answering") {
+			if !strings.Contains(request.Reminder, "Use calculate_math before answering") {
 				t.Fatal("arithmetic lost its calculator requirement")
 			}
 			return garminHistoryTestCall("calculate_math", `{"expression":"3^3"}`), nil

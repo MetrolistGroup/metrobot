@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/MetrolistGroup/metrobot/cmd"
 	"github.com/disgoorg/disgo/bot"
@@ -209,17 +210,37 @@ func renderGarminGuildEmojis(s *bot.Client, guildID, answer string) string {
 	return strings.TrimSpace(answer)
 }
 
-var garminAIUnicodeReactions = map[string]struct{}{
-	"\U0001F44D":   {},
-	"\u2764\uFE0F": {},
-	"\u2764":       {},
-	"\U0001F602":   {},
-	"\u2705":       {},
-	"\u274C":       {},
-	"\U0001F440":   {},
-	"\U0001F389":   {},
-	"\U0001F525":   {},
-	"\U0001F480":   {},
+// garminReactionAliases covers shortcodes models write instead of the emoji itself.
+var garminReactionAliases = map[string]string{
+	"+1": "👍", "thumbsup": "👍", "thumbs_up": "👍", "-1": "👎", "thumbsdown": "👎", "heart": "❤️", "joy": "😂", "rofl": "🤣",
+	"sob": "😭", "cry": "😢", "smile": "😄", "grin": "😁", "sunglasses": "😎", "thinking": "🤔", "eyes": "👀", "skull": "💀",
+	"fire": "🔥", "tada": "🎉", "100": "💯", "clap": "👏", "wave": "👋", "pray": "🙏", "ok_hand": "👌", "saluting_face": "🫡",
+	"white_check_mark": "✅", "check": "✅", "x": "❌", "rocket": "🚀", "musical_note": "🎵", "notes": "🎶", "headphones": "🎧",
+	"heart_eyes": "😍", "flushed": "😳", "melting_face": "🫠", "cat": "🐱", "hug": "🫂",
+}
+
+// garminUnicodeReaction returns a standard emoji for a reaction. Discord rejects anything it does not know.
+func garminUnicodeReaction(reaction string) (string, bool) {
+	reaction = strings.TrimSpace(reaction)
+	if emoji, ok := garminReactionAliases[strings.ToLower(strings.Trim(reaction, ":"))]; ok {
+		return emoji, true
+	}
+	if reaction == "" || len(reaction) > 40 || strings.ContainsAny(reaction, "🖕🍆🍑💦") {
+		return "", false
+	}
+	symbol := false
+	for _, r := range reaction {
+		switch {
+		// Joiners, variation selectors, skin tones, tags and keycap digits only modify an emoji.
+		case r == '\u200d' || r == '\ufe0f' || r == '\u20e3' || r >= 0x1F3FB && r <= 0x1F3FF || r >= 0xE0020 && r <= 0xE007F || r >= '0' && r <= '9' || r == '#' || r == '*':
+			symbol = symbol || r == '\u20e3'
+		case unicode.Is(unicode.So, r) || unicode.Is(unicode.Sm, r) && r > unicode.MaxLatin1 || r == '‼' || r == '⁉' || r == '〰':
+			symbol = true
+		default:
+			return "", false
+		}
+	}
+	return reaction, symbol
 }
 
 func (b *Bot) listGarminGuildEmojis(s *bot.Client, guildID string) (string, error) {
@@ -261,9 +282,9 @@ func addGarminReactions(s *bot.Client, m *discord.Message, reactions []string) (
 	added := false
 	for _, reaction := range reactions {
 		apiName := ""
-		if _, allowed := garminAIUnicodeReactions[reaction]; allowed {
-			apiName = reaction
-		} else if emoji, ok := garminAIEmojiByName(s, snowflakeString(m.GuildID), strings.Trim(reaction, ":")); ok {
+		if emoji, ok := garminUnicodeReaction(reaction); ok {
+			apiName = emoji
+		} else if emoji, ok := garminAIEmojiByName(s, snowflakeString(m.GuildID), reaction); ok {
 			apiName = emoji.Reaction()
 		}
 		if apiName == "" {

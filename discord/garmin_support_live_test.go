@@ -292,11 +292,14 @@ func TestSupportAgentLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
+	noteNames := make(map[string]bool, len(notes))
 	for _, note := range notes {
+		noteNames[note.Name] = true
 		if err := database.AddNote(note.Name, note.Description, note.Content); err != nil {
 			t.Fatalf("note %s: %v", note.Name, err)
 		}
 	}
+	recordLiveUsage(t)
 	client := cmd.NewOpenRouterClient(config.Keys, config.Model)
 	decisions := cmd.NewDecisionsClient(config.Keys, config.DecisionModel)
 	type report struct {
@@ -409,6 +412,9 @@ func TestSupportAgentLive(t *testing.T) {
 		{id: "kmp-listenbrainz-setup", messages: []cmd.GarminAIMessage{{Role: "user", Content: "How do I connect ListenBrainz in Metrolist KMP?"}}, wantAnswer: true, forbidden: []string{"settings > account", "settings → account", "send me your", "reinstall"}},
 	} {
 		t.Run(test.id, func(t *testing.T) {
+			if test.selectedNote != "" && !noteNames[test.selectedNote] {
+				t.Skipf("the supplied notes have no %q note", test.selectedNote)
+			}
 			r := report{ID: test.id}
 			b := &Bot{Config: testConfig(botconfig.Config{OpenRouterDecisionModel: config.DecisionModel}), DB: database, Notes: &cmd.NotesHandler{DB: database}, Logger: zap.NewNop(), garminGitHub: gh.NewAssistantClient(config.GitHubToken, "MetrolistGroup", "Metrolist")}
 			if test.casual {

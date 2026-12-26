@@ -121,7 +121,8 @@ func TestSupportToolFailureDoesNotExposeUncheckedNoteReference(t *testing.T) {
 	if err != nil || result == nil {
 		t.Fatalf("run: %v", err)
 	}
-	if !result.Silent || result.Answer != "" || result.NoteName != "" || calls != 1 || checks != 0 {
+	// The answer still goes through the evidence check, which found the note unused.
+	if result.Silent || result.Answer == "" || result.NoteName != "" || calls != 2 || checks != 1 {
 		t.Fatalf("tool failure exposed an unchecked reference: answer=%q note=%q", result.Answer, result.NoteName)
 	}
 }

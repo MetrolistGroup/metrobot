@@ -1,15 +1,15 @@
-# Metrolist YouTube Music playlists
+# Metrolist library and YouTube Music playlists
 
-Scope: Metrolist v14 on Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux unless stated otherwise. The KMP rewrite is now Metrolist in the public MetrolistGroup/Metrolist repository. Menu details below come from pre-v14 source review, not v14 device tests, and may differ. Ask for platform/version and the visible label if needed.
+Checked against the v14.2.0 source.
 
-Google/YouTube Music login and account playlists are supported. Use the login guide for the platform flow, select the intended YouTube channel, then open Library > Playlists. Do not require pasting every playlist link or promise instant complete synchronization.
+Seeing account playlists: sign in (login guide), pick the right YouTube channel, then open Library > Playlists. No links need to be pasted.
 
-Pre-v14 rewrite: Android/iOS refreshed by pulling down in Library; desktop used top-bar Refresh while Library was open. Account playlist membership/metadata reconciled on refresh; known remote removals needed two complete refreshes. Opening a remote playlist could replace its local track cache. These details may differ in v14; do not invent an Auto-sync toggle from 13.x.
+Sync: it is automatic. Opening Library refreshes the account when the last refresh is more than 5 minutes old. To refresh now, pull down in Library on Android and iOS, or press Refresh in the top bar on desktop. v14 has no switch to stop it. Old Android 13.7.0 has one: tap the account picture, then turn Auto-sync with account on or off. Updating to v14 removes that switch, so say so if they want sync off. If the app says "Could not sync with YouTube Music", it asks to check the connection or sign in again. A large library can take a while.
 
-Historical standalone Android 13.x: Home > profile Account > Login, then Library > Playlists. The profile's Auto-sync with account switch enabled automatic pulls. Turning it off stopped automatic pulls without removing existing items or blocking manual sync and account writes. Reopening Library > Playlists queued sync. No verified pull-to-refresh or toggle cycle applied there. These paths may differ in v14.
+What syncs: playlists, liked songs and saved albums, songs and artists come from the account. Likes and changes to your own YouTube Music playlists also go to YouTube Music. So there is no read-only mode: removing a song from an account playlist removes it there too. Playlists created only in Metrolist stay on the device. Someone else's playlist can be saved but not edited.
 
-Remote-linked playlists differ from independent local copies. Manual copies do not continuously sync. Saving someone else's playlist does not grant editing rights. Edits to an editable remote-linked playlist can affect YouTube Music; a sync switch is not a read-only safety control. Do not promise lossless two-way sync, deletion propagation or every track matching.
+Missing playlists: check the YouTube channel first, because each channel has its own library. Then refresh. Hidden playlists come back in Settings > Privacy > Hidden library items.
 
-Metrolist v14 imports backups/playlists from 30+ clients and 6 services, including Spotify playlists; it plays YouTube Music matches, not Spotify audio. Platform import menus may differ. Library metadata is not downloaded audio. Never ask users to make private playlists public or send private links to bot tools.
+Other apps: Settings > Backup & import imports playlists from Spotify and other services once. They do not keep syncing with that service.
 
-Never request passwords, cookies, tokens, callback URLs, HARs, backups or credential-bearing logs/screenshots in chat or tools. Credentials belong only in the app. Never prescribe reinstalling, clearing app data or logout as routine troubleshooting. Back up before a source-supported destructive action.
+Playlists in the library are not downloaded audio. Never ask anyone to make a private playlist public or to post its link.

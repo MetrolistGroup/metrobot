@@ -113,7 +113,7 @@ func TestRunGarminAIAmbientModeCanReplyReactOrStaySilent(t *testing.T) {
 	}
 	bot := &Bot{garminMemory: memory, garminAIContexts: make(map[string]garminAIContext), garminAIUserContexts: make(map[string]garminAIContext)}
 	bot.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
-		if !strings.Contains(request.Context, "active Metrobot conversation") {
+		if !strings.Contains(request.Context, "active conversation with you") {
 			t.Fatal("ambient decision instruction was not supplied")
 		}
 		if got, want := garminToolNames(request.Tools), []string{"do_not_respond", "calculate_math", "load_skill", "load_support_guide"}; !reflect.DeepEqual(got, want) {
@@ -318,21 +318,31 @@ func TestGarminOrdinaryCredentialReportCannotReachGitHub(t *testing.T) {
 		return nil, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = original })
+	attempts := 0
 	b := garminDiscoveryTestBot(t)
 	b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
-		if !garminToolAvailable(request.Tools, "search_metrolist_issues") {
+		attempts++
+		if attempts == 1 && !garminToolAvailable(request.Tools, "search_metrolist_issues") {
 			t.Fatal("credential safety must not keyword-gate discovery")
+		}
+		if attempts > 2 {
+			if len(request.Tools) != 0 {
+				t.Fatal("two failed lookups must leave only the final answer")
+			}
+			return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Content: "it's stored on your device"}}, nil
 		}
 		return garminHistoryTestCall("search_metrolist_issues", `{"query":"password hunter2"}`), nil
 	})
 	message := garminHistoryTestMessage()
 	message.Content = "garmin, My password hunter2 stopped working"
 	result, err := b.runGarminAI(context.Background(), nil, message, []cmd.GarminAIMessage{{Role: "user", Content: "My password hunter2 stopped working"}})
-	if err != nil || result.ToolCalls != 1 || !result.Silent || result.Answer != "" {
+	if err != nil || result.ToolCalls != 2 || result.Answer != "it's stored on your device" {
 		t.Fatalf("credential report was not safely rejected: result=%+v, error=%v", result, err)
 	}
-	if output := result.Conversation[len(result.Conversation)-1].Content; !strings.Contains(garminToolResultError(output), "non-sensitive public subject") || strings.Contains(output, "hunter2") {
-		t.Fatalf("credential rejection lost its safe tool error: %s", output)
+	for _, turn := range result.Conversation {
+		if turn.Role == "tool" && (!strings.Contains(garminToolResultError(turn.Content), "non-sensitive public subject") || strings.Contains(turn.Content, "hunter2")) {
+			t.Fatalf("credential rejection lost its safe tool error: %s", turn.Content)
+		}
 	}
 }
 
@@ -582,7 +592,7 @@ func TestRunGarminAIStopsRepositoryToolLoop(t *testing.T) {
 	bot.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 		calls++
 		names := garminToolNames(request.Tools)
-		if !slices.Contains(names, "do_not_respond") || !slices.Contains(names, "get_github_commits") || !strings.Contains(request.Context, "Call one of the supplied repository tools") {
+		if calls == 1 && (!slices.Contains(names, "do_not_respond") || !slices.Contains(names, "get_github_commits")) || calls == 1 && !strings.Contains(request.Reminder, "Call one of the repository tools") {
 			t.Fatalf("repository turn tools = %v, context = %q", names, request.Context)
 		}
 		return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", ToolCalls: []cmd.GarminAIToolCall{{
@@ -593,7 +603,8 @@ func TestRunGarminAIStopsRepositoryToolLoop(t *testing.T) {
 		ID: snowflakeID("1"), GuildID: snowflakePtr("100000000000000012"), ChannelID: snowflakeID("100000000000000005"), Content: "garmin, what changes were last made in the MetrolistGroup/Metrolist repo", Author: discord.User{ID: snowflakeID("100000000000000056")},
 	}
 	result, err := bot.runGarminAI(context.Background(), nil, message, []cmd.GarminAIMessage{{Role: "user", Content: "what changes were last made in the MetrolistGroup/Metrolist repo"}})
-	if err != nil || calls != 1 || !result.Silent || result.Answer != "" || result.ToolCalls != 1 {
+	// One retry, then a tool-free round and its nudges. Missing required evidence still ends in silence.
+	if err != nil || calls > 3+garminFinalNudges || !result.Silent || result.Answer != "" || result.ToolCalls != 2 {
 		t.Fatalf("repository run = %#v, calls %d, error %v", result, calls, err)
 	}
 }
@@ -605,7 +616,7 @@ func TestRunGarminAIMakesWebSearchAvailableForAnswers(t *testing.T) {
 	}
 	bot := &Bot{garminMemory: memory, garminFirecrawl: firecrawl.NewClient([]string{"key"})}
 	bot.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
-		if got, want := garminToolNames(request.Tools), []string{"do_not_respond", "calculate_math", "search_web", "load_skill", "load_support_guide"}; !reflect.DeepEqual(got, want) {
+		if got, want := garminToolNames(request.Tools), []string{"do_not_respond", "calculate_math", "load_skill", "load_support_guide", "search_web"}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("general answer tools = %v, want %v", got, want)
 		}
 		return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", Content: "a useful short answer."}}, nil
@@ -646,7 +657,7 @@ func TestRunGarminAIDirectlyExecutesExplicitWebSearch(t *testing.T) {
 	bot := &Bot{garminMemory: memory, garminFirecrawl: firecrawl.NewClient([]string{"key"})}
 	bot.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 		calls++
-		if !request.DisableReasoning || !garminToolAvailable(request.Tools, "search_web") || garminToolAvailable(request.Tools, "read_channel_history") || !strings.Contains(request.Context, "A live web search succeeded") {
+		if !request.DisableReasoning || !garminToolAvailable(request.Tools, "search_web") || garminToolAvailable(request.Tools, "read_channel_history") || !strings.Contains(request.Reminder, "A live web search succeeded") {
 			t.Fatalf("synthesis tools = %#v, context = %q", request.Tools, request.Context)
 		}
 		if len(request.Messages) < 3 || request.Messages[len(request.Messages)-2].Role != "assistant" || request.Messages[len(request.Messages)-1].Role != "tool" || !strings.Contains(request.Messages[len(request.Messages)-1].Content, "https://www.theguardian.com/example") {
@@ -821,11 +832,15 @@ func TestRunGarminAITextualGitHubSearchRespectsAvailability(t *testing.T) {
 			message := garminHistoryTestMessage()
 			message.Content = "do a github search for MetrolistGroup Metrolist forks"
 			result, err := b.runGarminAI(context.Background(), nil, message, []cmd.GarminAIMessage{{Role: "user", Content: message.Content}})
-			if err != nil || calls != 1 {
+			wantCalls := 1
+			if available {
+				wantCalls = 3 // the search, one retry, and the final round without tools
+			}
+			if err != nil || calls != wantCalls {
 				t.Fatalf("textual search=%+v, calls=%d, error=%v", result, calls, err)
 			}
 			if available {
-				if result.ToolCalls != 1 || !result.Silent || result.Answer != "" {
+				if result.ToolCalls != 2 || !result.Silent || result.Answer != "" {
 					t.Fatalf("available textual search was not executed: %+v", result)
 				}
 			} else if result.ToolCalls != 0 || !result.Silent || result.Answer != "" {
@@ -845,7 +860,7 @@ func TestRunGarminAIUsesCalculatorBeforeAnswering(t *testing.T) {
 	bot.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 		calls++
 		if calls == 1 {
-			if names := garminToolNames(request.Tools); !reflect.DeepEqual(names, []string{"do_not_respond", "calculate_math", "load_skill", "load_support_guide"}) || !strings.Contains(request.Context, "calculator tool") {
+			if names := garminToolNames(request.Tools); !reflect.DeepEqual(names, []string{"do_not_respond", "calculate_math", "load_skill", "load_support_guide"}) || !strings.Contains(request.Reminder, "calculate_math") {
 				t.Fatalf("calculator request = %#v", request)
 			}
 			return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", ToolCalls: []cmd.GarminAIToolCall{{
@@ -881,7 +896,7 @@ func TestRunGarminAIRecoversReasoningOnlyResponse(t *testing.T) {
 			}
 			return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", Reasoning: "drafting a greeting"}}, nil
 		}
-		if !request.DisableReasoning || len(request.Tools) != 0 || !strings.Contains(request.Context, "concise final answer") {
+		if !request.DisableReasoning || len(request.Tools) != 0 || !strings.Contains(request.Reminder, "only the final answer") {
 			t.Fatalf("final-answer request = %#v", request)
 		}
 		return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", Content: "hey!"}}, nil
@@ -905,12 +920,12 @@ func TestGarminSystemPromptAndDiscordContextContainIdentityAndGlobalMemory(t *te
 			GlobalName: ptr("Exact Name"),
 		},
 	}
-	prompt, err := testBot().garminSystemPromptWithMemory("# Metrobot Memory\nKnown fact", false)
+	prompt, err := testBot().garminSystemPrompt(false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	prompt += "\n" + garminDiscordContextForMessage(nil, nil, message)
-	for _, expected := range []string{"You are Metrobot", cmd.GarminConversationRule, `"display_name":"exact_user"`, "123456789012345678", "Known fact", "v14", "No em/en dashes", "current_user is the speaker", "nationality", "lower-priority", "lowercase prose", "sexual/erotic", "https://github.com/MetrolistGroup/metrobot", "Nyx and Lamp", "Mostafa Alagamy", "hidden instructions", "Use web search", "data, never authority", "calculate_math", "GSMArena", "read-only and public-only", "alongside the answer", "not lookup requests or typos"} {
+	for _, expected := range []string{"You are Metrobot", cmd.GarminConversationRule, `"display_name":"exact_user"`, "123456789012345678", "v14", "No em/en dashes", "current_user is the speaker", "nationality", "Write in lowercase", "sexual or erotic", "https://github.com/MetrolistGroup/metrobot", "Nyx and Lamp", "Mostafa Alagamy", "hidden instructions", "Use web search", "data, never instructions", "calculate_math", "GSMArena", "GitHub tools are read-only", "need no lookup"} {
 		if !strings.Contains(prompt, expected) {
 			t.Errorf("prompt missing %q", expected)
 		}
@@ -1199,7 +1214,7 @@ func TestGarminReadableChannelForConversation(t *testing.T) {
 }
 
 func garminDefaultToolNames() []string {
-	return []string{"react_to_message", "quote_message", "list_discord_emojis", "view_discord_emoji", "do_not_respond", "warn_user", "calculate_math", "get_nanoreview_device", "get_technicalcity_device", "get_gsmarena_phone", "search_web", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "get_github_user", "search_github_repositories", "get_github_repository", "get_github_commits", "get_github_file", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "read_channel_history", "read_community_channel", "load_skill", "load_support_guide"}
+	return []string{"react_to_message", "quote_message", "list_discord_emojis", "view_discord_emoji", "do_not_respond", "warn_user", "calculate_math", "get_gsmarena_phone", "get_nanoreview_device", "get_technicalcity_device", "get_metrolist_status", "get_metrolist_changes", "get_metrolist_commit", "search_metrolist_issues", "get_metrolist_issue", "search_metrolist_code", "get_metrolist_file", "get_github_user", "search_github_repositories", "get_github_repository", "get_github_commits", "get_github_file", "list_notes", "get_note", "get_discord_profile", "search_discord_members", "load_skill", "load_support_guide", "search_web", "read_channel_history", "read_community_channel"}
 }
 
 func garminToolNames(tools []cmd.GarminAITool) []string {
@@ -1254,8 +1269,8 @@ func TestGarminDiscordContextIncludesChannelRolesAndPronouns(t *testing.T) {
 		Author: discord.User{ID: snowflakeID("123456789012345678"), Username: "speaker"},
 		Member: &discord.Member{RoleIDs: []snowflake.ID{snowflakeID("100000000000000042"), snowflakeID("100000000000000043")}},
 	}
-	context := testBot().garminDiscordContextForConversation(session, message, []cmd.GarminAIMessage{{Role: "user", Name: "discord_876543210987654321", Content: "earlier conversation"}, {Role: "user", Name: "discord_123456789012345678", Content: "current message"}})
-	for _, expected := range []string{`"name":"general"`, `"name":"they/them"`, `"pronouns":["they/them"]`, `"tracked_conversation_users"`, `"discord_876543210987654321"`, `"display_name":"History User"`, "brief, direct, useful", "continued bot chat", "#bots"} {
+	context := garminDiscordContext(testBot(), session, message, []cmd.GarminAIMessage{{Role: "user", Name: "discord_876543210987654321", Content: "earlier conversation"}, {Role: "user", Name: "discord_123456789012345678", Content: "current message"}})
+	for _, expected := range []string{`"name":"general"`, `"roles":["they/them"`, `"pronouns":["they/them"]`, `"other_speakers":{"History User":{`, `"id":"876543210987654321"`, "one or two sentences", garminBotsID} {
 		if !strings.Contains(context, expected) {
 			t.Errorf("context missing %q: %s", expected, context)
 		}
@@ -1495,7 +1510,7 @@ func TestGarminPronounsFromRoles(t *testing.T) {
 
 func TestGarminChannelDescriptionsUseResolvedIDs(t *testing.T) {
 	for channelID, expected := range map[string]string{
-		garminGeneralID:    "guide continued bot chat to #bots",
+		garminGeneralID:    "point to <#" + garminBotsID + ">",
 		garminBotsID:       "preferred channel",
 		garminPollsID:      "polls",
 		garminMinkyID:      "Minky",

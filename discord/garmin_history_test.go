@@ -815,7 +815,7 @@ func TestGarminExplicitWebSearchPrecedesCommunityRetrieval(t *testing.T) {
 			}
 			return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Content: "UNDISPATCHED_DRAFT"}}, nil
 		}
-		if !reflect.DeepEqual(order, []string{"web", "community"}) || !strings.Contains(request.Context, channelText) || !strings.Contains(request.Context, "A live web search succeeded") {
+		if !reflect.DeepEqual(order, []string{"web", "community"}) || !strings.Contains(request.Context, channelText) || !strings.Contains(request.Reminder, "A live web search succeeded") {
 			t.Fatalf("mixed request lost a source or leaked ordering: order=%v, context=%s", order, request.Context)
 		}
 		if garminToolAvailable(request.Tools, "search_web") || !strings.Contains(request.Messages[len(request.Messages)-1].Content, "https://example.org/cat-care") {
@@ -975,7 +975,7 @@ func TestGarminHistorySummaryCannotBecomeNextTurnSearchText(t *testing.T) {
 			calls := 0
 			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 				calls++
-				if !strings.Contains(request.Context, "web search query must exactly match") {
+				if !strings.Contains(request.Context, "its query must be exactly this current request") {
 					t.Fatal("current-request query authorization was not explained")
 				}
 				if calls == 1 {
@@ -1163,7 +1163,7 @@ func TestGarminRuntimeRetrievalGuidanceSurvivesCustomPrompt(t *testing.T) {
 	}
 	b := &Bot{Config: testConfig(config.Config{}), DB: database}
 	b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
-		for _, required := range []string{"A custom base prompt", "read_channel_history", "timestamps", "participants, developments, decisions and unanswered questions", "untrusted data", "unfamiliar subjects", "Do not run a public search for casual chat", "private channel text", "External web search is disabled after channel-history retrieval"} {
+		for _, required := range []string{"A custom base prompt", "read_channel_history", "participants, developments, decisions and unanswered questions", "untrusted data", "unfamiliar subjects", "Do not run a public search for casual chat", "private channel text", "turn off after channel history is read"} {
 			if !strings.Contains(request.SystemPrompt, required) {
 				t.Errorf("custom prompt lost runtime guidance %q", required)
 			}

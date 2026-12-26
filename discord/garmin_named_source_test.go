@@ -152,7 +152,7 @@ func TestMixedDevicePagesNeedBothSourcesAndReturnedURLs(t *testing.T) {
 				calls++
 				if calls == 1 {
 					for _, tool := range []string{"get_nanoreview_device", "get_technicalcity_device"} {
-						if !garminToolAvailable(request.Tools, tool) || !strings.Contains(request.Context, tool) {
+						if !garminToolAvailable(request.Tools, tool) || !strings.Contains(request.Reminder, tool) {
 							t.Fatalf("missing required device source %s", tool)
 						}
 					}
@@ -477,7 +477,7 @@ func TestNamedDevicePageCannotBeInventedWithoutLookup(t *testing.T) {
 			calls := 0
 			b.garminAI = garminAITestFunc(func(_ context.Context, r cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 				calls++
-				if !garminToolAvailable(r.Tools, test.tool) || !strings.Contains(r.Context, test.tool) {
+				if !garminToolAvailable(r.Tools, test.tool) || !strings.Contains(r.Reminder, test.tool) {
 					t.Fatal("named source was not available and required")
 				}
 				return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Content: "https://example.invalid/INVENTED_PAGE"}}, nil

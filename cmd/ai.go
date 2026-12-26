@@ -43,11 +43,20 @@ type GarminAIRequest struct {
 	DisableReasoning bool
 	// ReasoningEffort overrides the default effort when reasoning stays on; GLM always reasons.
 	ReasoningEffort string
-	SystemPrompt    string
-	Context         string
-	Messages        []GarminAIMessage
-	Tools           []GarminAITool
-	ToolChoice      string
+	// Request parts are sent from least to most changeable so providers can reuse the cached prefix:
+	// tools, SystemPrompt, Reference, history, Context, newest messages, Reminder.
+	SystemPrompt string
+	// Reference holds shared data that rarely changes, such as saved memory.
+	Reference string
+	// Context describes this request. It must stay identical across tool rounds.
+	Context  string
+	Messages []GarminAIMessage
+	// HistoryLength is how many leading Messages are earlier conversation, sent before Context.
+	HistoryLength int
+	// Reminder holds notes for this round only, sent last.
+	Reminder   string
+	Tools      []GarminAITool
+	ToolChoice string
 }
 
 type GarminAIMessage struct {
@@ -218,10 +227,12 @@ type chatCompletionClient struct {
 	provider         string
 	headers          map[string]string
 	configureRequest func(*chatCompletionRequest)
-	httpClient       *http.Client
-	attemptTimeout   time.Duration
-	rateLimitDelay   time.Duration
-	nextKey          atomic.Uint64
+	// rerouteRequest switches a request to its fallback route and reports whether there is one.
+	rerouteRequest func(*chatCompletionRequest) bool
+	httpClient     *http.Client
+	attemptTimeout time.Duration
+	rateLimitDelay time.Duration
+	nextKey        atomic.Uint64
 }
 
 type chatCompletionRequest struct {
@@ -250,6 +261,7 @@ type chatReasoning struct {
 
 type chatProviderPreferences struct {
 	ZDR               bool              `json:"zdr"`
+	Order             []string          `json:"order,omitempty"`
 	DataCollection    string            `json:"data_collection,omitempty"`
 	RequireParameters bool              `json:"require_parameters"`
 	Sort              chatProviderSort  `json:"sort"`
@@ -340,15 +352,11 @@ func (c *chatCompletionClient) Complete(ctx context.Context, input GarminAIReque
 	cacheSystemPrompt := systemPrompt == garminSystemPrompt
 	systemPrompt += "\n\nRuntime model identity:\n- The exact API model powering this response is `" + c.model + "`.\n- If asked what model you are, state this exact model ID. You are still Metrobot, the Discord bot; do not claim to be a different model or provider."
 
-	messageCapacity := len(input.Messages) + 2
-	if strings.TrimSpace(input.Context) != "" {
-		messageCapacity++
-	}
 	request := chatCompletionRequest{
 		DisableReasoning: input.DisableReasoning,
 		ReasoningEffort:  input.ReasoningEffort,
 		Model:            c.model,
-		Messages:         make([]chatMessage, 1, messageCapacity),
+		Messages:         make([]chatMessage, 1, len(input.Messages)+5),
 		MaxTokens:        input.MaxOutputTokens,
 		Stream:           false,
 		Tools:            append([]GarminAITool(nil), input.Tools...),
@@ -366,18 +374,27 @@ func (c *chatCompletionClient) Complete(ctx context.Context, input GarminAIReque
 		}
 	}
 	request.Messages[0] = chatMessage{Role: "system", Content: systemPrompt}
-	if dynamicPrompt != "" {
-		request.Messages = append(request.Messages, chatMessage{Role: "system", Content: dynamicPrompt})
+	addSystem := func(content string) {
+		if strings.TrimSpace(content) != "" {
+			request.Messages = append(request.Messages, chatMessage{Role: "system", Content: content})
+		}
 	}
-	if strings.TrimSpace(input.Context) != "" {
-		request.Messages = append(request.Messages, chatMessage{Role: "system", Content: input.Context})
-	}
-	for _, message := range input.Messages {
+	addSystem(dynamicPrompt)
+	addSystem(input.Reference)
+	historyLength := min(max(input.HistoryLength, 0), len(input.Messages))
+	for index, message := range input.Messages {
+		if index == historyLength {
+			addSystem(input.Context)
+		}
 		message.Images = append([]string(nil), message.Images...)
 		message.ToolCalls = append([]GarminAIToolCall(nil), message.ToolCalls...)
 		message.ReasoningDetails = append(json.RawMessage(nil), message.ReasoningDetails...)
 		request.Messages = append(request.Messages, message)
 	}
+	if historyLength == len(input.Messages) {
+		addSystem(input.Context)
+	}
+	addSystem(input.Reminder)
 	if c.configureRequest != nil {
 		c.configureRequest(&request)
 	}
@@ -385,18 +402,16 @@ func (c *chatCompletionClient) Complete(ctx context.Context, input GarminAIReque
 		request.Messages[0].Cache = false
 	}
 
-	payload, err := json.Marshal(request)
+	payload, err := c.encodeRequest(request)
 	if err != nil {
-		return nil, fmt.Errorf("encoding %s request failed", c.provider)
-	}
-	if len(payload) > chatCompletionRequestMax {
-		return nil, fmt.Errorf("oversized %s request", c.provider)
+		return nil, err
 	}
 
 	start := int((c.nextKey.Add(1) - 1) % uint64(len(c.keys)))
 	keyAttempts := 0
 	rateLimitRetries := 0
 	transportRetries := 0
+	rerouted := false
 	retryAt := make([]time.Time, len(c.keys))
 	for {
 		if err := ctx.Err(); err != nil {
@@ -425,6 +440,15 @@ func (c *chatCompletionClient) Complete(ctx context.Context, input GarminAIReque
 		}
 		if err == nil {
 			return completion, nil
+		}
+		if (attemptErr != nil || errors.Is(err, errChatCompletionEmpty)) && !rerouted && c.rerouteRequest != nil && c.rerouteRequest(&request) {
+			// A stalled or empty cheap route gets one try on the fastest one. The key was fine, so keep it.
+			rerouted = true
+			keyAttempts--
+			if payload, err = c.encodeRequest(request); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		if attemptErr != nil {
 			return nil, err
@@ -469,6 +493,19 @@ func (c *chatCompletionClient) Complete(ctx context.Context, input GarminAIReque
 		}
 	}
 }
+
+func (c *chatCompletionClient) encodeRequest(request chatCompletionRequest) ([]byte, error) {
+	payload, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("encoding %s request failed", c.provider)
+	}
+	if len(payload) > chatCompletionRequestMax {
+		return nil, fmt.Errorf("oversized %s request", c.provider)
+	}
+	return payload, nil
+}
+
+var errChatCompletionEmpty = errors.New("empty response")
 
 type chatCompletionHTTPError struct {
 	status     int
@@ -561,7 +598,7 @@ func (c *chatCompletionClient) askWithKey(ctx context.Context, payload []byte, k
 	}
 	logChatCompletionUsage(c.model, result.Usage)
 	if len(result.Choices) == 0 {
-		return nil, false, fmt.Errorf("%s returned no choices", c.provider)
+		return nil, false, fmt.Errorf("%s returned no choices: %w", c.provider, errChatCompletionEmpty)
 	}
 	message := result.Choices[0].Message
 	var reasoningDetails []json.RawMessage
@@ -578,7 +615,7 @@ func (c *chatCompletionClient) askWithKey(ctx context.Context, payload []byte, k
 		seenCalls[call.ID] = true
 	}
 	if strings.TrimSpace(message.Content) == "" && len(message.ToolCalls) == 0 && strings.TrimSpace(message.Reasoning) == "" && strings.TrimSpace(message.ReasoningContent) == "" && len(reasoningDetails) == 0 {
-		return nil, false, fmt.Errorf("%s returned an empty response", c.provider)
+		return nil, false, fmt.Errorf("%s returned no text or tool calls: %w", c.provider, errChatCompletionEmpty)
 	}
 
 	return &GarminAICompletion{

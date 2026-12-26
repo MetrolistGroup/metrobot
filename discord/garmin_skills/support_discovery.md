@@ -1,11 +1,14 @@
 # Music discovery
 
-Scope: Metrolist v14 on Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux unless stated otherwise. The KMP rewrite is now Metrolist in the public MetrolistGroup/Metrolist repository. Menu details below come from pre-v14 source review, not v14 device tests, and may differ. Ask for platform/version and the visible label if needed.
+Checked against the v14.2.0 source. This is about Home recommendations, not library sync.
 
-Use for Home recommendations and Your daily discover, separate from account-playlist sync.
+Home can show Speed dial, Keep listening, Quick picks, Forgotten favorites, New releases, Charts, Similar to an artist, community playlists, podcasts, and Moods and genres. YouTube Music and your own listening fill them, so a new or signed-out account sees fewer sections. A section stays hidden while it has nothing to show.
 
-Historical standalone Android 13.x had Your daily discover on Home, based on up to five liked songs and their related recommendations. It was a recommendation section, not a saved Library playlist. An active Home filter or no recommendations could hide it. This behavior was reviewed at the public v13.7.0 tag in HomeScreen.kt, HomeViewModel.kt and your_daily_discover resources. These 13.x labels/conditions may differ in v14 on every platform.
+- Show or hide sections: Settings > Content > Home and library > Home sections.
+- Bring back items you hid: Settings > Privacy > Hidden from Home.
+- Quick picks from your own history, like 13.x: Settings > Player and audio > Queue > Classic recommendations.
+- More songs like the current one: start a radio from the song menu. Add similar songs automatically, in the Queue settings, keeps radio and mix queues going.
 
-Do not deny discovery because there is no saved playlist with that exact name. Do not invent a Discover tab, Browse menu, required login, refresh button, minimum listening history or a network diagnosis. If the v14 UI differs, ask for platform/version and which section or named playlist they mean.
+"Your daily discover" was a Home section in Android 13.x, built from liked songs. v14 has no section with that name. YouTube Music mixes such as Discover Mix come from the account, so they need login.
 
-Never request passwords, cookies, tokens, callback URLs, HARs, backups or credential-bearing logs/screenshots in chat or tools. Credentials belong only in the app. Never prescribe reinstalling, clearing app data or logout as routine troubleshooting. Back up before a source-supported destructive action.
+Do not invent a Discover tab, a minimum listening time or a refresh button for one section.

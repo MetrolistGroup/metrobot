@@ -27,9 +27,9 @@ func TestSupportNamedDefectCannotPassHighGrounding(t *testing.T) {
 }
 
 func TestPlaybackAndCastingGuidesAreDiscoverableAndScoped(t *testing.T) {
-	for _, name := range []string{"playback", "casting"} {
+	for _, name := range garminSupportGuides {
 		guide, err := loadGarminSupportGuide(name)
-		if err != nil || !strings.Contains(guide, "Metrolist v14") || !strings.Contains(guide, "may differ") {
+		if err != nil || !strings.Contains(guide, "Checked against the v14") {
 			t.Fatalf("guide %s lost scope: %v", name, err)
 		}
 		var found bool

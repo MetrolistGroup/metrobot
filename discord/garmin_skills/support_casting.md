@@ -1,11 +1,16 @@
 # Casting support reference
 
-Scope: Metrolist v14 on Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux unless stated otherwise. The KMP rewrite is now Metrolist in the public MetrolistGroup/Metrolist repository. Menu details below come from pre-v14 source review, not v14 device tests, and may differ. Ask for platform/version and the visible label if needed.
+Checked against the v14.2.0 source.
 
-Casting to Google Cast, F-Cast, SONOS and DLNA is supported on Android and desktop. Google Cast is built into the universal APK; there is no GMS-only requirement. Do not infer iOS casting support from that list or assume all Wi-Fi receivers support the same protocol.
+Metrolist casts to Google Cast (Chromecast, Google TV), FCast, Sonos and DLNA devices from Android, iOS, Windows, macOS and Linux. Bluetooth speakers and AirPlay use the system's own audio output. The normal Android APK has casting built in.
 
-For a vague Wi-Fi question, explain the available protocols and ask which receiver/protocol and stage fails: discovery, connection or playback. Android 13.x used Settings > Player > Google Cast and the player's Cast button. That path may differ in v14; do not present it as a verified v14 setting or invent a generic streaming menu.
+How: be on the same Wi-Fi as the device, play a song, open the cast button in the player and pick the device. Cast settings are in Settings > Player and audio > Cast. If a DLNA device is not listed, use Add device by URL with its device description address.
 
-Check current official issues for a matching problem. An old queue-transition crash fix does not prove all casting works. For a matching published nightly fix, compare nightly with stable and inspect the patch. Offer an unstable in-place trial only on a platform with a published nightly asset.
+Problems:
+- No devices: check the same Wi-Fi, allow local network access for Metrolist, then close and reopen the device picker. Guest Wi-Fi and VPNs often keep devices apart.
+- "The speaker has not requested the audio stream": the firewall blocks it. Allow Metrolist through the firewall on that computer.
+- "Leave Listen Together before casting": casting does not work inside a room.
+- iOS: keep Metrolist open while casting.
+- Casting was broken before v14.2.0 for Google Cast, DLNA and Sonos. That release fixed it, so check the app version first.
 
-Never request passwords, cookies, tokens, callback URLs, HARs, backups or credential-bearing logs/screenshots in chat or tools. Credentials belong only in the app. Never prescribe reinstalling, clearing app data or logout as routine troubleshooting. Back up before a source-supported destructive action.
+If it still fails, ask which device it is, and whether finding it, connecting or playing fails.

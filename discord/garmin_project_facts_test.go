@@ -32,11 +32,11 @@ func TestGarminProjectAttributionOverridesStaleClaims(t *testing.T) {
 			calls := 0
 			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 				calls++
-				_, reference, ok := strings.Cut(request.SystemPrompt, "Verified project reference:")
-				if !ok || !strings.Contains(reference, "Nyx also develops and maintains Metrolist") || !strings.Contains(reference, "Creator credits are not an exhaustive maintainer list") {
+				_, reference, ok := strings.Cut(request.SystemPrompt, "Verified project reference.")
+				if !ok || !strings.Contains(reference, "Nyx is the lead developer now") || !strings.Contains(reference, "Other people contribute too") {
 					t.Fatal("request lost verified contributor facts or inferred exclusive ownership from creator credits")
 				}
-				if !strings.Contains(request.Context, stale) {
+				if !strings.Contains(request.Reference, stale) {
 					t.Fatal("fixture did not include contradictory shared memory")
 				}
 				return &cmd.GarminAICompletion{Message: cmd.GarminAIMessage{Role: "assistant", Content: "yes, Nyx develops Metrolist and co-created Metrobot with Lamp."}}, nil
@@ -76,7 +76,7 @@ func TestCasualChatCanCorrectLoginClaimAndRetrieveGuides(t *testing.T) {
 			calls := 0
 			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 				calls++
-				if !strings.Contains(request.SystemPrompt, "Login is not a KMP-only feature") || !strings.Contains(request.SystemPrompt, "contradictory memory or earlier assistant claims") {
+				if !strings.Contains(request.SystemPrompt, "Signing in with Google works on every platform") || !strings.Contains(request.SystemPrompt, "Trust it over shared memory and earlier assistant claims") {
 					t.Fatal("casual chat lost verified app facts or precedence over stale claims")
 				}
 				if calls == 1 {
@@ -131,7 +131,7 @@ func TestV14ProjectDetailsLoadOnDemand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, fact := range []string{"v14.0.0", "14 November 2026", "Android 7+", "iOS 17+", "Windows 10+", "ARM64 portable", "macOS 15+", "unsigned", "metrolist-desktop-bin", "com.metrolist.music", "Metrolist.apk", "No donation, tester role or source-access gate remains", "metrolist-installer-windows-x64-VERSION.exe", "F-Cast", "ListenBrainz", "metrolist-altstore.json", "SHA256SUMS"} {
+	for _, fact := range []string{"Version 14 came out on 14 November 2026", "Android 7 or newer", "iPadOS 17 or newer", "Windows 10 or newer: x64 or ARM64", "macOS 15 or newer", "unsigned", "metrolist-desktop-bin", "com.metrolist.music", "Metrolist.apk", "no donor, tester or source access gate", "Metrolist-Desktop-windows.zip", "FCast", "ListenBrainz", "metrolist-altstore.json", "SHA256SUMS"} {
 		if !strings.Contains(reference, fact) {
 			t.Errorf("missing v14 fact %q", fact)
 		}
@@ -141,7 +141,7 @@ func TestV14ProjectDetailsLoadOnDemand(t *testing.T) {
 			t.Errorf("old product split %q", old)
 		}
 	}
-	if strings.Contains(core, "SHA256SUMS") || strings.Contains(core, "F-Cast") || !strings.Contains(core, "public") {
+	if strings.Contains(core, "SHA256SUMS") || strings.Contains(core, "FCast") || !strings.Contains(core, "public") {
 		t.Fatal("static prefix includes rare details or omits public status")
 	}
 }
@@ -161,7 +161,7 @@ func TestGarminKnowsBuiltInKudGamesOnFollowup(t *testing.T) {
 	b := &Bot{garminMemory: memory}
 	b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 		for _, fact := range []string{"its games are built in", ">>plinko 500", "every 50 Kud buys one ball", ">>kud", ">>mines", ">>highlow", ">>fight", ">>crash", ">>coins-crash", "15-second lobby", ">>loan @lender", "20%", "/help"} {
-			if !strings.Contains(request.Context, fact) {
+			if !strings.Contains(request.Reference, fact) {
 				t.Errorf("AI follow-up is missing economy fact %q", fact)
 			}
 		}

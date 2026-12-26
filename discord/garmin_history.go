@@ -269,11 +269,9 @@ func (b *Bot) readGarminChannelMessagesContext(ctx context.Context, s *bot.Clien
 						identity[key] = bound(text, 128)
 					}
 				}
-				if roles, ok := identity["roles"].([]map[string]string); ok {
-					for _, role := range roles {
-						if name, known := role["name"]; known {
-							role["name"] = bound(name, 128)
-						}
+				if roles, ok := identity["roles"].([]string); ok {
+					for index, name := range roles {
+						roles[index] = bound(name, 128)
 					}
 				}
 				participants[authorID] = identity

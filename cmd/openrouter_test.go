@@ -3,9 +3,12 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,8 +39,8 @@ func TestOpenRouterClientUsesCapableRouteByDefault(t *testing.T) {
 	if request.Reasoning == nil || request.Reasoning.Enabled != nil || request.Reasoning.Effort != "low" || request.Reasoning.MaxTokens != 0 || request.Reasoning.Exclude || request.MaxTokens != GarminChatOutputTokens {
 		t.Errorf("reasoning = %#v with %d output tokens, want low reasoning and the chat output cap", request.Reasoning, request.MaxTokens)
 	}
-	if request.SessionID != "" {
-		t.Errorf("unrelated conversations were grouped into session %q", request.SessionID)
+	if !strings.HasPrefix(request.SessionID, "metrobot-") || !slices.Equal(request.Provider.Order, openRouterDefaultProviders) {
+		t.Errorf("cache routing = session %q, order %v", request.SessionID, request.Provider.Order)
 	}
 	if len(request.Messages) == 0 || request.Messages[0].Cache {
 		t.Errorf("undocumented model cache support was assumed: %#v", request.Messages)
@@ -206,8 +209,8 @@ func TestOpenRouterClientCacheCapabilitiesAndCustomPrompts(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 					t.Error(err)
 				}
-				if request.Messages[0].Cache != test.cache || request.Messages[1].Cache || request.SessionID != "" {
-					t.Errorf("unexpected automatic caching/session: %#v", request)
+				if request.Messages[0].Cache != test.cache || request.Messages[1].Cache || (request.SessionID != "") != (test.model == openRouterDefaultModel) {
+					t.Errorf("unexpected automatic caching or session %q", request.SessionID)
 				}
 				// Explicit caller breakpoints are preserved, never spread to neighboring messages.
 				if !request.Messages[2].Cache || request.Messages[2].Content != " caller prefix " {
@@ -340,5 +343,86 @@ func TestOpenRouterReasoningEffortOverride(t *testing.T) {
 		if request.Reasoning == nil || request.Reasoning.Effort != tc.want {
 			t.Fatalf("model %q disable=%v reasoning=%+v, want effort %q", tc.model, tc.disable, request.Reasoning, tc.want)
 		}
+	}
+}
+
+func TestOpenRouterCacheSessionIsSharedAndHoldsNoUserData(t *testing.T) {
+	var requests []chatCompletionRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request chatCompletionRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+		}
+		requests = append(requests, request)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
+	}))
+	defer server.Close()
+	client := newOpenRouterClient([]string{"key"}, "", server.URL, server.Client())
+	for _, input := range []GarminAIRequest{
+		{SystemPrompt: "chat", Reference: "memory", Context: "ana", Messages: testGarminMessages("hi")},
+		{SystemPrompt: "chat", Reference: "other memory", Context: "ben", Messages: testGarminMessages("bye")},
+		{SystemPrompt: "support", Context: "ana", Messages: testGarminMessages("hi")},
+	} {
+		if _, err := client.Complete(context.Background(), input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if requests[0].SessionID != requests[1].SessionID {
+		t.Error("the same prompt used two cache sessions")
+	}
+	if requests[0].SessionID == requests[2].SessionID {
+		t.Error("different prompts shared one cache session")
+	}
+}
+
+func TestOpenRouterReroutesStalledAndEmptyRepliesOnce(t *testing.T) {
+	const good = `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`
+	const empty = `{"choices":[{"message":{"role":"assistant","content":""}}]}`
+	for _, test := range []struct {
+		name   string
+		stall  bool
+		second string
+		wantOK bool
+	}{
+		{name: "stalled", stall: true, second: good, wantOK: true},
+		{name: "empty", second: good, wantOK: true},
+		{name: "empty twice", second: empty},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var requests []chatCompletionRequest
+			var keys []string
+			client := newOpenRouterClient([]string{"first", "second"}, "", "https://example.com", &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				var request chatCompletionRequest
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Error(err)
+				}
+				requests, keys = append(requests, request), append(keys, r.Header.Get("Authorization"))
+				body := test.second
+				if len(requests) == 1 {
+					if test.stall {
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					}
+					body = empty
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+			})})
+			client.attemptTimeout = 30 * time.Millisecond
+			client.rateLimitDelay = 0
+			answer, err := client.Ask(context.Background(), testGarminMessages("hi"))
+			if (err == nil && answer == "ok") != test.wantOK || len(requests) != 2 {
+				t.Fatalf("Ask() = %q, %v after %d requests", answer, err, len(requests))
+			}
+			if keys[0] != keys[1] {
+				t.Error("a slow provider was blamed on the key")
+			}
+			first, second := requests[0], requests[1]
+			if len(first.Provider.Order) == 0 || len(second.Provider.Order) != 0 || second.SessionID != "" || second.Provider.Sort.By != "latency" {
+				t.Errorf("routes = %#v then %#v", first.Provider, second.Provider)
+			}
+			if second.Provider.DataCollection != "deny" || !second.Provider.RequireParameters {
+				t.Error("the fallback route lost its privacy rules")
+			}
+		})
 	}
 }

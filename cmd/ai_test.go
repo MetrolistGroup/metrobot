@@ -476,3 +476,37 @@ func (r timeoutReader) Read([]byte) (int, error) {
 func testGarminMessages(prompt string) []GarminAIMessage {
 	return []GarminAIMessage{{Role: "user", Content: prompt}}
 }
+
+func TestChatCompletionClientSendsStablePartsFirst(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request chatCompletionRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+		}
+		got = nil
+		for _, message := range request.Messages[1:] {
+			got = append(got, message.Content)
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
+	}))
+	defer server.Close()
+	client := newOpenRouterClient([]string{"key"}, "", server.URL, server.Client())
+	messages := []GarminAIMessage{{Role: "user", Content: "old"}, {Role: "assistant", Content: "reply"}, {Role: "user", Content: "new"}}
+	for _, test := range []struct {
+		history int
+		want    []string
+	}{
+		{2, []string{"reference", "old", "reply", "context", "new", "reminder"}},
+		{0, []string{"reference", "context", "old", "reply", "new", "reminder"}},
+		{-1, []string{"reference", "context", "old", "reply", "new", "reminder"}},
+		{9, []string{"reference", "old", "reply", "new", "context", "reminder"}},
+	} {
+		if _, err := client.Complete(context.Background(), GarminAIRequest{SystemPrompt: "chat", Reference: "reference", Context: "context", Messages: messages, HistoryLength: test.history, Reminder: "reminder"}); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, test.want) {
+			t.Errorf("history %d order = %q, want %q", test.history, got, test.want)
+		}
+	}
+}

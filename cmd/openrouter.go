@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +21,10 @@ const (
 	openRouterLegacyDefault = "upstage/solar-pro4"
 	openRouterBrokenDefault = "ibm-granite/granite-4.1-8b"
 )
+
+// The cheapest GLM endpoints with working prompt caching. OpenRouter still falls back to other
+// providers. Spreading calls by price alone moved between providers and lost the cache.
+var openRouterDefaultProviders = []string{"fireworks/spot/flex", "fireworks/flex"}
 
 type OpenRouterClient struct {
 	*chatCompletionClient
@@ -37,7 +44,7 @@ func newOpenRouterClient(keys []string, model, endpoint string, httpClient *http
 		model = openRouterDefaultModel
 	}
 	baseModel, _, _ := strings.Cut(model, ":")
-	return &OpenRouterClient{newChatCompletionClient(
+	client := newChatCompletionClient(
 		keys,
 		endpoint,
 		model,
@@ -71,13 +78,36 @@ func newOpenRouterClient(keys []string, model, endpoint string, httpClient *http
 			} else if request.ReasoningEffort != "" {
 				request.Reasoning = &chatReasoning{Effort: request.ReasoningEffort}
 			}
-			// session_id is routing/trace grouping, not history; let OpenRouter derive it per conversation.
+			if model == openRouterDefaultModel {
+				request.Provider.Order = slices.Clone(openRouterDefaultProviders)
+				request.SessionID = openRouterCacheSession(request)
+			}
 			if openRouterExplicitCacheModel(model) && len(request.Messages) > 0 {
 				request.Messages[0].Cache = true
 			}
 		},
 		httpClient,
-	)}
+	)
+	client.rerouteRequest = func(request *chatCompletionRequest) bool {
+		if request.Provider == nil || len(request.Provider.Order) == 0 {
+			return false
+		}
+		request.Provider.Order = nil
+		request.Provider.Sort.By = "latency"
+		request.SessionID = ""
+		return true
+	}
+	return &OpenRouterClient{client}
+}
+
+// openRouterCacheSession groups every request with the same static prompt on one provider cache.
+// It hashes only the shared system prompt, so it never identifies a user or conversation.
+func openRouterCacheSession(request *chatCompletionRequest) string {
+	if len(request.Messages) == 0 || request.Messages[0].Role != "system" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(request.Model + "\x00" + request.Messages[0].Content))
+	return "metrobot-" + hex.EncodeToString(sum[:8])
 }
 
 // shortcut: automatic hints cover documented explicit-cache models only; extend when OpenRouter documents more.

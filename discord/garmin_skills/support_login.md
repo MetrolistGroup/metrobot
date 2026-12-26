@@ -1,19 +1,19 @@
 # Metrolist Google / YouTube Music login
 
-Scope: Metrolist v14 on Android 7+, iOS 17+, Windows 10+, macOS 15+ and Linux unless stated otherwise. The KMP rewrite is now Metrolist in the public MetrolistGroup/Metrolist repository. Menu details below come from pre-v14 source review, not v14 device tests, and may differ. Ask for platform/version and the visible label if needed.
+Checked against the v14.2.0 source. This login is separate from the Discord login.
 
-Music-account login is separate from Discord authorization. Start with the profile/account menu and Sign in, then follow the platform's own flow. Do not invent Settings > Account.
+Sign in: tap the account picture, then Sign in, and finish the Google pages. It works on Android, iOS, Windows, macOS and Linux.
+- Android and iOS: the Google page opens inside the app.
+- Windows: Windows login helper opens. Press Start login process and sign in in the window that appears. It needs the Microsoft Edge WebView2 Runtime.
+- macOS and Linux: the page opens inside the app. If it reaches YouTube Music and stays there, press Complete sign-in. Linux needs WebKitGTK 4.1 for the page. To stay signed in, it also needs a running Secret Service such as GNOME Keyring or KWallet.
+- Android TV: Google pages are hard to use with a remote. A keyboard or mouse helps.
 
-Pre-v14 rewrite flows, labels may differ:
-- Android: Sign in to YouTube Music opens an in-app WebView. Complete Google verification there.
-- iOS: sign-in uses WKWebView.
-- Linux/macOS: native WebView. Complete sign-in can retry completion after reaching YouTube Music. Missing Linux WebKit can make sign-in unavailable; consult current install docs rather than invent dependencies or fixes.
-- Windows: Windows login helper opens a separate WebView2 window. Start login process is available when it is not running. The helper returns the session automatically; do not append a channel-picker step to initial Windows login.
+If the account has several YouTube channels, choose the one with the music library. Change it later by tapping the account picture (Switch YouTube channel).
 
-On Android/iOS/non-Windows desktop, Choose a YouTube channel and Continue appeared only when multiple channels were found. Switch YouTube channel uses the existing session; it is not a saved-Google-account switcher. Another login can require an intentional logout, which is not a repair step. Rewrite logout had confirmation, not Android 13.x Keep/Clear. If cleanup fails, do not claim credentials were removed.
+Library: signing in adds the account's songs, likes and playlists to the library that is already in the app. Songs, playlists and downloads saved before stay there. Songs liked without login stay liked, and the app also adds those likes to the YouTube Music account. Logging out signs out on this device only. Downloaded and local content stays available. Still, never suggest logging out as a fix.
 
-Historical Android 13.x: Home > profile Account > Login opened an in-app WebView; successful initial login restarted the app. Log out offered Keep library data? Keep preserved the library, Clear removed local library/playlists/history. Both cleared credentials and cookies. These 13.x choices may differ in v14 and never justify routine logout.
+Old Android 13.7.0 also has Google sign-in: tap the account picture, then Login. Never say sign-in is new in v14.
 
-Prefer ordinary sign-in over Advanced sign-in/Log in with token. Never teach credential extraction. Google challenges, regional behavior and successful authentication remain unverified for a user's device.
+Use normal sign-in, not Log in with token. The token is the login itself, so nobody should share it or be taught to copy cookies.
 
-Never request passwords, cookies, tokens, callback URLs, HARs, backups or credential-bearing logs/screenshots in chat or tools. Credentials belong only in the app. Never prescribe reinstalling, clearing app data or logout as routine troubleshooting. Back up before a source-supported destructive action.
+The app works without login. Explicit songs can ask for it. Metrolist cannot fix Google's own checks, such as "this browser may not be secure". Ask for the platform, app version and exact message.

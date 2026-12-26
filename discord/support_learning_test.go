@@ -56,6 +56,25 @@ func TestConfirmedSupportFixIsSavedOnlyForTheAsker(t *testing.T) {
 	}
 }
 
+func TestConfirmedSupportFixKeepsTheOriginalProblem(t *testing.T) {
+	author := garminAIMessageName("42")
+	m := supportTestMessage(30)
+	conversation := func(asked ...string) []cmd.GarminAIMessage {
+		messages := []cmd.GarminAIMessage{{Role: "user", Name: garminAIMessageName("43"), Content: "mine is fine"}}
+		for _, text := range asked {
+			messages = append(messages, cmd.GarminAIMessage{Role: "user", Name: author, Content: text}, cmd.GarminAIMessage{Role: "assistant", Content: "Install the nightly over your app."})
+		}
+		return append(messages, cmd.GarminAIMessage{Role: "user", Name: author, Content: "that worked"})
+	}
+	question, answer, ok := supportConfirmedExchange(m, conversation("songs stop after one minute on Android", "link?"))
+	if !ok || question != "songs stop after one minute on Android / link?" || answer != "Install the nightly over your app." {
+		t.Fatalf("exchange = %q, %q, %v", question, answer, ok)
+	}
+	if question, _, ok := supportConfirmedExchange(m, conversation("link? thanks")); ok {
+		t.Fatalf("vague question %q was kept as a known problem", question)
+	}
+}
+
 func TestConfirmedSupportFixDoesNotOutliveCancellationOrReset(t *testing.T) {
 	for _, reset := range []bool{false, true} {
 		t.Run(fmt.Sprint("reset=", reset), func(t *testing.T) {

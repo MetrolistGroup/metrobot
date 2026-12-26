@@ -2,8 +2,12 @@ package discord
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
+
+// Each name has a garmin_skills/support_<name>.md file and an entry in the load_support_guide schema.
+var garminSupportGuides = []string{"settings", "login", "playlists", "playback", "rpc", "scrobbling", "discovery", "casting"}
 
 func loadGarminSupportAnswerSkill() (string, error) {
 	data, err := garminSkillFiles.ReadFile("garmin_skills/support.md")
@@ -19,16 +23,14 @@ func loadGarminSupportAnswerSkill() (string, error) {
 
 func loadGarminSupportGuide(name string) (string, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
-	switch name {
-	case "rpc", "login", "scrobbling", "playlists", "discovery", "playback", "casting":
-		data, err := garminSkillFiles.ReadFile("garmin_skills/support_" + name + ".md")
-		if err != nil {
-			return "", fmt.Errorf("loading support guide %s: %w", name, err)
-		}
-		return string(data), nil
-	default:
-		return "", fmt.Errorf("unknown support guide %q; available guides: rpc, login, scrobbling, playlists, discovery, playback, casting", name)
+	if !slices.Contains(garminSupportGuides, name) {
+		return "", fmt.Errorf("unknown support guide %q; available guides: %s", name, strings.Join(garminSupportGuides, ", "))
 	}
+	data, err := garminSkillFiles.ReadFile("garmin_skills/support_" + name + ".md")
+	if err != nil {
+		return "", fmt.Errorf("loading support guide %s: %w", name, err)
+	}
+	return string(data), nil
 }
 
 func loadGarminProjectReference() (string, error) {

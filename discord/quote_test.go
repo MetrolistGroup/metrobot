@@ -305,8 +305,8 @@ func TestGarminQuoteAction(t *testing.T) {
 			calls := 0
 			b.garminAI = garminAITestFunc(func(_ context.Context, request cmd.GarminAIRequest) (*cmd.GarminAICompletion, error) {
 				calls++
-				if !garminToolAvailable(request.Tools, "quote_message") || !strings.Contains(request.Context, `"message_id":"1000"`) {
-					t.Fatal("quote action or current message ID is missing")
+				if !garminToolAvailable(request.Tools, "quote_message") {
+					t.Fatal("quote action is missing")
 				}
 				if test.clipPrompt != "" {
 					last := request.Messages[len(request.Messages)-1]

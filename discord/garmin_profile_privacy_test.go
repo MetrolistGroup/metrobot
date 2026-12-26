@@ -13,28 +13,26 @@ import (
 	"github.com/disgoorg/disgo/discord"
 )
 
-func TestGarminDiscordContextIncludesDatesAndConversationGaps(t *testing.T) {
+func TestGarminDiscordContextDatesTheRequestAndReply(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	previous := now.Add(-6 * time.Hour)
-	message := &discord.Message{CreatedAt: now, Author: discord.User{ID: snowflakeID("56"), Username: "speaker"}, ReferencedMessage: &discord.Message{ID: snowflakeID("150"), CreatedAt: previous, Author: discord.User{ID: snowflakeID("57"), Username: "other"}}}
-	tracked := []cmd.GarminAIMessage{garminAIUserMessage(&discord.Message{CreatedAt: previous, Author: message.Author}, "earlier plan"), garminAIUserMessage(message, "what did we decide?")}
-	_, data, _ := strings.Cut(garminDiscordContext(nil, nil, message, tracked), "\n")
+	message := &discord.Message{CreatedAt: now, Author: discord.User{ID: snowflakeID("56"), Username: "speaker"}, ReferencedMessage: &discord.Message{ID: snowflakeID("150"), CreatedAt: previous, Content: "earlier plan", Author: discord.User{ID: snowflakeID("57"), Username: "other"}}}
+	_, data, _ := strings.Cut(garminDiscordContext(nil, nil, message, []cmd.GarminAIMessage{garminAIUserMessage(message, "what did we decide?")}), "\n")
 	var context struct {
-		Now        string            `json:"current_utc_time"`
-		Current    string            `json:"current_message_timestamp"`
-		Timestamps map[string]string `json:"tracked_message_timestamps"`
-		Reference  struct {
-			Timestamp string `json:"timestamp"`
+		Now   string `json:"current_utc_time"`
+		Reply struct {
+			Sent   string         `json:"sent"`
+			Author map[string]any `json:"author"`
 		} `json:"replied_to_message"`
 	}
 	if err := json.Unmarshal([]byte(data), &context); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := time.Parse(time.RFC3339, context.Now); err != nil {
+	if _, err := time.Parse("Mon 2006-01-02 15:04", context.Now); err != nil {
 		t.Fatalf("current time lacks full date: %q", context.Now)
 	}
-	if context.Current != now.Format(time.RFC3339) || context.Timestamps["0"] != previous.Format(time.RFC3339) || context.Timestamps["1"] != context.Current || context.Reference.Timestamp != context.Timestamps["0"] {
-		t.Fatalf("conversation timestamps = %#v", context)
+	if context.Reply.Sent != previous.Format("2006-01-02 15:04 UTC") || context.Reply.Author["username"] != "other" {
+		t.Fatalf("reply = %#v", context.Reply)
 	}
 }
 

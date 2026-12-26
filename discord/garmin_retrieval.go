@@ -236,7 +236,7 @@ func garminWebSearchQuery(messages []cmd.GarminAIMessage) string {
 }
 
 func garminWebSearchResultInstruction(prompt string) string {
-	instruction := "\n\nA live web search succeeded. Answer from the supplied result, include relevant direct URLs, and do not claim web access is unavailable."
+	instruction := "A live web search succeeded. Answer from the supplied result, include relevant direct URLs, and do not claim web access is unavailable."
 	if strings.Contains(strings.ToLower(prompt), "tenor") {
 		return instruction + " Return a tenor.com result URL."
 	}
