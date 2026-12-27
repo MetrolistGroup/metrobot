@@ -123,7 +123,11 @@ func (b *Bot) onInteractionCreate(s *bot.Client, i *events.ApplicationCommandInt
 }
 
 func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
-	if m.Author.ID == 0 || m.Author.Bot || m.WebhookID != nil || snowflakeString(m.GuildID) != b.Config.DiscordGuildID {
+	if m.Author.ID == 0 || snowflakeString(m.GuildID) != b.Config.DiscordGuildID {
+		return
+	}
+	if automatedMessage(m) {
+		b.handleAutomatedGarminPrompt(s, m)
 		return
 	}
 	if b.repostCleanYouTubeLinks(s, m) {
@@ -157,18 +161,7 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 		return
 	}
 	if prompt, triggered := extractGarminPrompt(s, content); triggered {
-		b.cancelGarminAIAmbient(m)
-		if b.replyNightlyNote(s, m, prompt) {
-			return
-		}
-		if len(m.Attachments) == 0 && len(m.StickerItems) == 0 {
-			switch greeting := strings.ToLower(strings.Trim(prompt, " !.?")); greeting {
-			case "hi", "hello", "hey":
-				go b.sendGarminReplyIfVisible(s, m, greeting)
-				return
-			}
-		}
-		go b.handleGarminAI(s, m, b.garminAITriggeredConversation(m, prompt))
+		b.handleGarminPrompt(s, m, prompt)
 		return
 	}
 	if noteName := cmd.InlineNoteName(content); noteName != "" {
@@ -289,6 +282,39 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 
 	// Execute the command directly
 	b.executePrefixCommand(s, m.ChannelID.String(), m.Author.ID.String(), action, commandArgs, targetID)
+}
+
+// handleGarminPrompt answers a message that addressed the bot by name or mention.
+func (b *Bot) handleGarminPrompt(s *bot.Client, m *discord.Message, prompt string) {
+	b.cancelGarminAIAmbient(m)
+	if b.replyNightlyNote(s, m, prompt) {
+		return
+	}
+	if len(m.Attachments) == 0 && len(m.StickerItems) == 0 {
+		switch greeting := strings.ToLower(strings.Trim(prompt, " !.?")); greeting {
+		case "hi", "hello", "hey":
+			go b.sendGarminReplyIfVisible(s, m, greeting)
+			return
+		}
+	}
+	go b.handleGarminAI(s, m, b.garminAITriggeredConversation(m, prompt))
+}
+
+// automatedMessage reports whether another bot, a webhook or this bot wrote the message.
+func automatedMessage(m *discord.Message) bool {
+	return m.Author.Bot || m.WebhookID != nil
+}
+
+// handleAutomatedGarminPrompt lets other bots and webhooks reach AI chat, and no other command, in the configured
+// channels. Replies alone never count, so two bots cannot keep each other talking without naming this one.
+func (b *Bot) handleAutomatedGarminPrompt(s *bot.Client, m *discord.Message) {
+	selfID := discordBotUserID(s)
+	if selfID == 0 || m.Author.ID == selfID || !b.botsCanTriggerAI(m.ChannelID.String()) {
+		return
+	}
+	if prompt, triggered := extractGarminPrompt(s, strings.TrimSpace(m.Content)); triggered {
+		b.handleGarminPrompt(s, m, prompt)
+	}
 }
 
 func isKillTrigger(content string) bool {

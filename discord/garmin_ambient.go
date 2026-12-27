@@ -28,7 +28,7 @@ func (b *Bot) tryBeginGarminAIAmbient(m *discord.Message) uint64 {
 	if b.garminAILastUsed == nil {
 		b.garminAILastUsed = make(map[string]time.Time)
 	}
-	if _, busy := b.garminAIAmbientBusy[key]; busy || now.Sub(b.garminAILastUsed[m.Author.ID.String()]) < garminAICooldown {
+	if _, busy := b.garminAIAmbientBusy[key]; busy || now.Sub(b.garminAILastUsed[garminAIAuthorKey(m)]) < garminAICooldown {
 		return 0
 	}
 	b.garminAIAmbientSeq++
@@ -37,7 +37,7 @@ func (b *Bot) tryBeginGarminAIAmbient(m *discord.Message) uint64 {
 	}
 	token := b.garminAIAmbientSeq
 	b.garminAIAmbientBusy[key] = token
-	b.garminAILastUsed[m.Author.ID.String()] = now
+	b.garminAILastUsed[garminAIAuthorKey(m)] = now
 	return token
 }
 

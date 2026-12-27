@@ -66,7 +66,7 @@ func (b *Bot) runGarminAIReply(s *bot.Client, m *discord.Message, messages []cmd
 		return
 	}
 	defer b.unregisterGarminAIRequest(m)
-	if !ambient && !b.waitForGarminAICooldown(m.Author.ID.String()) {
+	if !ambient && !b.waitForGarminAICooldown(garminAIAuthorKey(m)) {
 		return
 	}
 	if requestCtx.Err() != nil {

@@ -27,7 +27,7 @@ func garminDiscordContext(b *Bot, s *bot.Client, m *discord.Message, messages []
 	}
 	guildID := snowflakeString(m.GuildID)
 	member := m.Member
-	if member == nil {
+	if member == nil && m.WebhookID == nil {
 		member = garminCurrentGuildMember(s, guildID, m.Author.ID.String())
 	}
 	rolesByID := garminGuildRolesByID(s, guildID)
@@ -114,7 +114,7 @@ func garminConversationSpeakers(s *bot.Client, m *discord.Message, messages []cm
 		if speaker.id == m.Author.ID.String() {
 			speaker.user, speaker.member = &m.Author, m.Member
 		}
-		if speaker.member == nil {
+		if speaker.member == nil && (speaker.user == nil || m.WebhookID == nil) {
 			speaker.member = garminCurrentGuildMember(s, snowflakeString(m.GuildID), speaker.id)
 		}
 		if speaker.user == nil && speaker.member != nil {

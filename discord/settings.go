@@ -1,6 +1,10 @@
 package discord
 
-import "github.com/MetrolistGroup/metrobot/config"
+import (
+	"slices"
+
+	"github.com/MetrolistGroup/metrobot/config"
+)
 
 // discordSettings returns the per-bot Discord deployment settings. A bot
 // without config gets empty settings, which disable every ID-based feature.
@@ -26,4 +30,9 @@ func (b *Bot) isGeneralChannel(channelID string) bool {
 
 func (b *Bot) isChatThread(channelID string) bool {
 	return configuredID(b.discordSettings().AI.ChatThreadID, channelID)
+}
+
+// botsCanTriggerAI reports whether other bots and webhooks can start AI chat in the channel.
+func (b *Bot) botsCanTriggerAI(channelID string) bool {
+	return slices.Contains(b.discordSettings().AI.BotTriggerChannelIDs, channelID)
 }

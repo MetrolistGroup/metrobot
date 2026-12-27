@@ -93,6 +93,8 @@ func TestInvalidFeatureConfigurationIsRejected(t *testing.T) {
 		{"bad ID", func(c *Config) { c.Discord.AI.SupportChannelID = "not-an-id" }, "support_channel_id"},
 		{"partial welcome", func(c *Config) { c.Discord.Welcome.RoleID = "123" }, "discord.welcome"},
 		{"empty readable ID", func(c *Config) { c.Discord.AI.ReadableChannels = map[string]string{"news": ""} }, "readable_channels"},
+		{"empty bot trigger ID", func(c *Config) { c.Discord.AI.BotTriggerChannelIDs = []string{""} }, "bot_trigger_channel_ids[0]"},
+		{"bad bot trigger ID", func(c *Config) { c.Discord.AI.BotTriggerChannelIDs = []string{"minecraft"} }, "bot_trigger_channel_ids[0]"},
 		{"negative threshold", func(c *Config) { c.Discord.Starboard.Threshold = -1 }, "threshold"},
 		{"empty reaction reason", func(c *Config) { c.Discord.Moderation.ProhibitedReactions = map[string]string{"x": ""} }, "prohibited_reactions"},
 	} {

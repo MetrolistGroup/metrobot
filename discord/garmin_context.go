@@ -201,7 +201,15 @@ func garminAIUserContextKey(m *discord.Message) string {
 	if m == nil || m.Author.ID == 0 {
 		return ""
 	}
-	return snowflakeString(m.GuildID) + "\x00" + m.ChannelID.String() + "\x00" + m.Author.ID.String()
+	return snowflakeString(m.GuildID) + "\x00" + m.ChannelID.String() + "\x00" + garminAIAuthorKey(m)
+}
+
+// garminAIAuthorKey tells people apart. A chat bridge posts everyone through one webhook ID, so the name is part of the key.
+func garminAIAuthorKey(m *discord.Message) string {
+	if m.WebhookID != nil {
+		return m.Author.ID.String() + "\x00" + m.Author.Username
+	}
+	return m.Author.ID.String()
 }
 
 func (b *Bot) resetGarminContext(channelID, messageID string) error {

@@ -53,7 +53,10 @@
         "1533978905344610385": "staff previews of Metrolist KMP and related projects",
         "1462860353204654111": "staff polls users about app designs and possible features",
         "1529998926445285428": "pictures of a cat named Minky"
-      }
+      },
+      "bot_trigger_channel_ids": [
+        "1586361027249963079"
+      ]
     },
     "starboard": {
       "channel_id": "",

@@ -621,7 +621,7 @@ func (b *Bot) runGarminAITool(ctx context.Context, s *bot.Client, m *discord.Mes
 			skill = strings.ToLower(strings.TrimSpace(args.Name))
 		}
 	case "remember":
-		if m == nil || b.bannerFor(s).HasPermission(m.Author.ID.String(), "memory") != nil {
+		if m == nil || automatedMessage(m) || b.bannerFor(s).HasPermission(m.Author.ID.String(), "memory") != nil {
 			return toolError(fmt.Errorf("only members with Manage Server can update global bot memory")), "", false, true
 		}
 		if !garminRememberRequested(m.Content) || garminPerUserMemoryRequest(m.Content) {
@@ -777,7 +777,7 @@ func (b *Bot) garminToolsForRequest(s *bot.Client, m *discord.Message, messages 
 		}
 		switch name {
 		case "warn_user":
-			return b.Warn == nil || b.Warn.DB == nil || s == nil || s.Rest == nil || s.Caches == nil || discordBotUserID(s) == 0 ||
+			return automatedMessage(m) || b.Warn == nil || b.Warn.DB == nil || s == nil || s.Rest == nil || s.Caches == nil || discordBotUserID(s) == 0 ||
 				b.Config == nil || m.GuildID == nil || *m.GuildID == 0 || snowflakeString(m.GuildID) != b.Config.DiscordGuildID
 		case "search_web":
 			return b.garminFirecrawl == nil
@@ -818,7 +818,7 @@ func (b *Bot) garminToolsForRequest(s *bot.Client, m *discord.Message, messages 
 // garminCanManageMemory reads cached gateway permissions without REST
 // fan-out. The remember tool rechecks current permissions before writing.
 func (b *Bot) garminCanManageMemory(s *bot.Client, m *discord.Message) bool {
-	if b == nil || s == nil || s.Caches == nil || b.Config == nil || m == nil || m.GuildID == nil || snowflakeString(m.GuildID) != b.Config.DiscordGuildID {
+	if b == nil || s == nil || s.Caches == nil || b.Config == nil || m == nil || automatedMessage(m) || m.GuildID == nil || snowflakeString(m.GuildID) != b.Config.DiscordGuildID {
 		return false
 	}
 	member := m.Member

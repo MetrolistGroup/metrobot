@@ -46,6 +46,8 @@ type DiscordAIConfig struct {
 	ChatThreadID        string            `json:"chat_thread_id"`
 	ReadableChannels    map[string]string `json:"readable_channels"`
 	ChannelDescriptions map[string]string `json:"channel_descriptions"`
+	// Other bots and webhooks can start AI chat only in these channels.
+	BotTriggerChannelIDs []string `json:"bot_trigger_channel_ids"`
 }
 
 type DiscordStarboardConfig struct {
@@ -128,6 +130,12 @@ func (c DiscordConfig) validate() error {
 			return fmt.Errorf("discord.ai.channel_descriptions requires channel IDs")
 		}
 		ids["discord.ai.channel_descriptions."+id] = id
+	}
+	for index, id := range c.AI.BotTriggerChannelIDs {
+		if id == "" {
+			return fmt.Errorf("discord.ai.bot_trigger_channel_ids[%d] is empty", index)
+		}
+		ids[fmt.Sprintf("discord.ai.bot_trigger_channel_ids[%d]", index)] = id
 	}
 	for index, id := range c.Starboard.IgnoredCategoryIDs {
 		if id == "" {
