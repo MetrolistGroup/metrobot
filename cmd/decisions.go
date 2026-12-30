@@ -15,7 +15,9 @@ import (
 )
 
 const (
-	decisionsEndpoint       = "https://openrouter.ai/api/alpha/decisions"
+	DeciderModel            = "perplexity/pplx-decider-v1.3:free"
+	deciderFlash            = "perplexity/pplx-decider-flash-v1.3:free"
+	decisionsEndpoint       = "https://openrouter.ai/api/v1/decisions"
 	DecisionsBodyMax        = 64 << 10
 	DecisionsTimeout        = 15 * time.Second
 	decisionsAttemptTimeout = 4 * time.Second
@@ -42,9 +44,10 @@ type DecisionAnswer struct {
 }
 
 type DecisionResponse struct {
-	Model   string                    `json:"model"`
-	Answers map[string]DecisionAnswer `json:"answers"`
-	Usage   *DecisionUsage            `json:"usage"`
+	Truncated bool                      `json:"truncated"`
+	Model     string                    `json:"model"`
+	Answers   map[string]DecisionAnswer `json:"answers"`
+	Usage     *DecisionUsage            `json:"usage"`
 }
 
 type DecisionUsage struct {
@@ -86,6 +89,21 @@ func newDecisionsClient(keys []string, model, endpoint string, client *http.Clie
 	return &DecisionsClient{keys: cleanKeys, model: strings.TrimSpace(model), endpoint: endpoint, http: client}
 }
 
+func decisionBody(request DecisionRequest, model string) ([]byte, error) {
+	if model == chatDecisionModel {
+		return chatDecisionBody(model, request)
+	}
+	provider := map[string]any{"data_collection": "deny", "require_parameters": true, "sort": "latency"}
+	if model == DeciderModel || model == deciderFlash {
+		provider["max_price"] = map[string]int{"prompt": 0, "completion": 0}
+	}
+	return json.Marshal(struct {
+		DecisionRequest
+		Model    string         `json:"model"`
+		Provider map[string]any `json:"provider"`
+	}{request, model, provider})
+}
+
 func (c *DecisionsClient) Decide(ctx context.Context, request DecisionRequest) (*DecisionResponse, error) {
 	timeout, attemptTimeout := DecisionsTimeout, decisionsAttemptTimeout
 	if c.model == chatDecisionModel {
@@ -103,20 +121,16 @@ func (c *DecisionsClient) Decide(ctx context.Context, request DecisionRequest) (
 	if len(c.keys) == 0 || c.model == "" {
 		return nil, errors.New("Decisions is not configured")
 	}
-	body, err := json.Marshal(struct {
-		DecisionRequest
-		Model    string         `json:"model"`
-		Provider map[string]any `json:"provider"`
-	}{request, c.model, map[string]any{"data_collection": "deny", "require_parameters": true, "sort": "latency"}})
-	if c.model == chatDecisionModel {
-		body, err = chatDecisionBody(c.model, request)
-	}
+	body, err := decisionBody(request, c.model)
 	if err != nil || len(body) > DecisionsBodyMax {
 		return nil, errors.New("invalid or oversized Decisions request")
 	}
 	start := int((c.next.Add(1) - 1) % uint64(len(c.keys)))
 	// Fail over across every configured key once; a single key gets one repeat retry.
 	attempts := max(2, len(c.keys))
+	if c.model == DeciderModel {
+		attempts = 2
+	}
 	for attempt := 0; attempt < attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -130,6 +144,14 @@ func (c *DecisionsClient) Decide(ctx context.Context, request DecisionRequest) (
 		}
 		if err == nil || !retry || attempt == attempts-1 {
 			return response, err
+		}
+		if c.model == DeciderModel {
+			// Full and Flash have separate provider capacity. Both routes must stay free.
+			body, err = decisionBody(request, deciderFlash)
+			if err != nil || len(body) > DecisionsBodyMax {
+				return nil, errors.New("invalid or oversized Flash request")
+			}
+			continue
 		}
 		delay := 100 * time.Millisecond
 		var httpErr *chatCompletionHTTPError
@@ -180,7 +202,7 @@ func (c *DecisionsClient) attempt(ctx context.Context, key string, body []byte, 
 		return response, err != nil, err
 	}
 	var response DecisionResponse
-	if json.Unmarshal(data, &response) != nil || !response.ValidFor(request) {
+	if json.Unmarshal(data, &response) != nil || response.Truncated || !response.ValidFor(request) {
 		return nil, false, errors.New("invalid Decisions response")
 	}
 	return &response, false, nil

@@ -4,7 +4,7 @@ AI chat runs on Discord only. Telegram has no AI chat handler.
 
 ## Models and configuration
 
-Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-flash:floor` as `openrouter_model` and `perplexity/pplx-decider-flash-v1.2` as `openrouter_decision_model`. In `cmd/openrouter.go`, empty or legacy chat model values including `qwen/qwen3.7-flash` and `openai/gpt-5.4-nano` automatically resolve to `z-ai/glm-5.3-flash:floor`.
+Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-flash:floor` as `openrouter_model` and `perplexity/pplx-decider-v1.3:free` as `openrouter_decision_model`. In `cmd/openrouter.go`, empty or legacy chat model values including `qwen/qwen3.7-flash` and `openai/gpt-5.4-nano` automatically resolve to `z-ai/glm-5.3-flash:floor`.
 
 - **Reasoning and tokens.** Chat and support cap output at 4,096 tokens, OCR at 768 tokens, and legacy chat triage at 128 tokens. GLM requires reasoning enabled, so chat, tool follow-ups, and OCR use `low` effort while `#app-support` uses `medium` effort.
 - **Provider routing.** Requests deny data collection, require supported parameters, sort `:floor` routes by price, and sort other routes by latency. The default GLM model tries `fireworks/spot/flex`, then `fireworks/flex`, then any other allowed provider. Explicit prompt-cache markers apply only to Anthropic and listed DeepSeek or Qwen cache models.

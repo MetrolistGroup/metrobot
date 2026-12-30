@@ -5,7 +5,7 @@
     "sk-or-example-2"
   ],
   "openrouter_model": "z-ai/glm-5.3-flash:floor",
-  "openrouter_decision_model": "perplexity/pplx-decider-flash-v1.2",
+  "openrouter_decision_model": "perplexity/pplx-decider-v1.3:free",
   "firecrawl_api_keys": [
     "fc-example-1",
     "fc-example-2"

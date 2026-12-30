@@ -144,7 +144,7 @@ func supportTestDecision(request cmd.DecisionRequest, choice string, shouldAnswe
 	}
 	probabilities[choice] = top
 	data, _ := json.Marshal(map[string]any{
-		"model": "perplexity/pplx-decider-flash-v1.2", "usage": map[string]any{"input_tokens": 100, "output_tokens": 1, "cost": 0.00000104},
+		"model": "perplexity/pplx-decider-v1.3:free", "usage": map[string]any{"input_tokens": 100, "output_tokens": 1, "cost": 0.00000104},
 		"answers": map[string]any{"should_answer": map[string]any{"type": "noul", "noul": shouldAnswer}, "route": map[string]any{"type": "choice", "choice": choice, "probabilities": probabilities}},
 	})
 	var response cmd.DecisionResponse

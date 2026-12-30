@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const decisionTestResponse = `{"model":"perplexity/pplx-decider-flash-v1.2-20261016","answers":{"should_answer":{"type":"noul","noul":0.99},"route":{"type":"choice","choice":"n0","probabilities":{"n0":0.98,"none":0.02},"confidence":0.96}},"usage":{"input_tokens":104,"output_tokens":1,"cost":0.00000104},"id":"synthetic","provider":"Perplexity"}`
+const decisionTestResponse = `{"model":"perplexity/pplx-decider-v1.3-20261112","answers":{"should_answer":{"type":"noul","noul":0.99},"route":{"type":"choice","choice":"n0","probabilities":{"n0":0.98,"none":0.02},"confidence":0.96}},"usage":{"input_tokens":104,"output_tokens":1,"cost":0.00000104},"id":"synthetic","provider":"Perplexity"}`
 
 func decisionTestRequest() DecisionRequest {
 	return DecisionRequest{State: map[string]string{"message": "How do I install the nightly build?"}, Questions: map[string]DecisionQuestion{
@@ -26,7 +26,7 @@ func decisionTestRequest() DecisionRequest {
 
 func TestDecisionsWireContract(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/api/alpha/decisions" || r.Header.Get("Authorization") != "Bearer private-key" ||
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/decisions" || r.Header.Get("Authorization") != "Bearer private-key" ||
 			r.Header.Get("Content-Type") != "application/json" || r.Header.Get("HTTP-Referer") != "https://github.com/MetrolistGroup/metrobot" || r.Header.Get("X-OpenRouter-Title") != "Metrobot" {
 			t.Errorf("invalid request method/path/headers")
 		}
@@ -40,14 +40,14 @@ func TestDecisionsWireContract(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		if body.Model != "perplexity/pplx-decider-flash-v1.2" || body.Provider["data_collection"] != "deny" || body.Provider["sort"] != "latency" || body.Provider["require_parameters"] != true ||
+		if body.Model != "perplexity/pplx-decider-v1.3:free" || body.Provider["data_collection"] != "deny" || body.Provider["sort"] != "latency" || body.Provider["require_parameters"] != true ||
 			body.Questions["should_answer"].Type != "noul" || body.Questions["route"].Type != "choice" || body.Messages != nil || body.Tools != nil {
 			t.Errorf("invalid Decisions schema: %#v", body)
 		}
 		_, _ = io.WriteString(w, decisionTestResponse)
 	}))
 	defer server.Close()
-	client := newDecisionsClient([]string{"private-key"}, "perplexity/pplx-decider-flash-v1.2", server.URL+"/api/alpha/decisions", server.Client())
+	client := newDecisionsClient([]string{"private-key"}, "perplexity/pplx-decider-v1.3:free", server.URL+"/api/v1/decisions", server.Client())
 	response, err := client.Decide(context.Background(), decisionTestRequest())
 	if err != nil || response == nil || response.Answers["route"].Choice != "n0" || *response.Usage.Cost != 0.00000104 {
 		t.Fatalf("decision = %#v, %v", response, err)
@@ -72,8 +72,8 @@ func TestDecisionsRejectInvalidResponses(t *testing.T) {
 		{"negative probability", `"none":0.02`, `"none":-0.02`},
 		{"invalid sum", `"n0":0.98`, `"n0":0.5`},
 		{"bad confidence", `"confidence":0.96`, `"confidence":2`},
-		{"missing model", `"model":"perplexity/pplx-decider-flash-v1.2-20261016",`, ""},
-		{"model containing input", `"model":"perplexity/pplx-decider-flash-v1.2-20261016"`, `"model":"private text https://private.example"`},
+		{"missing model", `"model":"perplexity/pplx-decider-v1.3-20261112",`, ""},
+		{"model containing input", `"model":"perplexity/pplx-decider-v1.3-20261112"`, `"model":"private text https://private.example"`},
 		{"missing usage", `"usage":{"input_tokens":104,"output_tokens":1,"cost":0.00000104},`, ""},
 		{"missing token count", `"input_tokens":104,`, ""},
 		{"invalid cost", `"cost":0.00000104`, `"cost":-1`},
@@ -337,5 +337,37 @@ func TestDecisionsFailsOverAcrossEveryKey(t *testing.T) {
 				t.Fatalf("failing keys were not bounded to one attempt each: %v keys=%v", err, seen)
 			}
 		})
+	}
+}
+
+func TestDeciderFreeFallback(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model    string
+			Provider struct {
+				Prices map[string]int `json:"max_price"`
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Provider.Prices) != 2 || body.Provider.Prices["prompt"] != 0 || body.Provider.Prices["completion"] != 0 {
+			t.Error("missing free route constraint")
+		}
+		if calls.Add(1) == 1 {
+			if body.Model != DeciderModel {
+				t.Error(body.Model)
+			}
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(429)
+			return
+		}
+		if body.Model != deciderFlash {
+			t.Error(body.Model)
+		}
+		_, _ = io.WriteString(w, decisionTestResponse)
+	}))
+	defer server.Close()
+	client := newDecisionsClient([]string{"test"}, DeciderModel, server.URL, server.Client())
+	if _, err := client.Decide(context.Background(), decisionTestRequest()); err != nil || calls.Load() != 2 {
+		t.Fatalf("calls=%d err=%v", calls.Load(), err)
 	}
 }
