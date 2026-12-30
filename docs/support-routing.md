@@ -13,7 +13,7 @@ Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-f
 - **Qwen decisions mode.** Setting `openrouter_decision_model` to `qwen/qwen3.7-flash` switches routing and evidence checks to OpenRouter chat completions with a validated `submit_decisions` tool schema because Qwen endpoints reject `tool_choice=required`. Routing disables reasoning, while evidence checks request a 512-token reasoning budget and map `problem == "none"` to `grounded` `1` or `0` instead of a second score.
 - **Unchecked legacy mode.** Leaving `openrouter_decision_model` empty uses chat-model triage in `#app-support` with no independent evidence check.
 
-Decider uses OpenRouter's `/api/v1/decisions` endpoint. If the full model times out or returns a transient error, Metrobot tries `perplexity/pplx-decider-flash-v1.3:free` once. Both routes require zero input and output prices.
+Decider uses OpenRouter's `/api/v1/decisions` endpoint. If the full model times out or returns a transient error, Metrobot tries `perplexity/pplx-decider-flash-v1.3:free` once. After a 429 from the full model, app-support and crowd control send requests directly to Flash for two minutes. The next request after that window tries the full model again. Both routes require zero input and output prices.
 
 ## Triggers, sessions, and handoff
 

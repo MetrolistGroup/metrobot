@@ -9,9 +9,11 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -371,4 +373,40 @@ func TestDeciderFreeFallback(t *testing.T) {
 	if _, err := client.Decide(context.Background(), decisionTestRequest()); err != nil || calls.Load() != 2 {
 		t.Fatalf("calls=%d err=%v", calls.Load(), err)
 	}
+}
+
+func TestDeciderCooldown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var models []string
+		status := http.StatusTooManyRequests
+		transport := decisionTestTransport(func(r *http.Request) (*http.Response, error) {
+			var body struct{ Model string }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			models = append(models, body.Model)
+			code := status
+			status = http.StatusOK
+			return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(decisionTestResponse))}, nil
+		})
+		client := newDecisionsClient([]string{"test"}, DeciderModel, decisionsEndpoint, &http.Client{Transport: transport})
+		check := func(wantError bool, want ...string) {
+			t.Helper()
+			models = nil
+			_, err := client.Decide(t.Context(), decisionTestRequest())
+			if (err != nil) != wantError || !slices.Equal(models, want) {
+				t.Fatalf("got models %v, error %v, want %v, error expected %v", models, err, want, wantError)
+			}
+		}
+		check(false, DeciderModel, deciderFlash)
+		check(false, deciderFlash)
+		time.Sleep(119 * time.Second)
+		status = http.StatusTooManyRequests
+		check(true, deciderFlash)
+		time.Sleep(time.Second)
+		check(false, DeciderModel)
+		status = http.StatusServiceUnavailable
+		check(false, DeciderModel, deciderFlash)
+		check(false, DeciderModel)
+	})
 }

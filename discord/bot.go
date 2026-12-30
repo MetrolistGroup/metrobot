@@ -150,7 +150,11 @@ func New(cfg *config.Config, database *db.DB, logger *zap.Logger,
 		b.crowdDecisions = cmd.NewDecisionsClient(cfg.OpenRouterAPIKeys, cmd.DeciderModel)
 		b.garminAI = cmd.NewOpenRouterClient(cfg.OpenRouterAPIKeys, cfg.OpenRouterModel)
 		if cfg.OpenRouterDecisionModel != "" {
-			b.garminDecisions = cmd.NewDecisionsClient(cfg.OpenRouterAPIKeys, cfg.OpenRouterDecisionModel)
+			if cfg.OpenRouterDecisionModel == cmd.DeciderModel {
+				b.garminDecisions = b.crowdDecisions
+			} else {
+				b.garminDecisions = cmd.NewDecisionsClient(cfg.OpenRouterAPIKeys, cfg.OpenRouterDecisionModel)
+			}
 			b.supportSlots = make(chan struct{}, 2)
 		}
 	}

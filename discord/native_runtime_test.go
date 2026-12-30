@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MetrolistGroup/metrobot/cmd"
 	"github.com/MetrolistGroup/metrobot/config"
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/gateway"
@@ -38,11 +39,17 @@ func TestNativeStartupRegistersCommandsAfterReadyAndCleansFailures(t *testing.T)
 	t.Cleanup(func() { http.DefaultTransport = originalTransport })
 	for _, failure := range []string{"", "gateway", "registration", "ready"} {
 		t.Run("failure="+failure, func(t *testing.T) {
-			b, err := New(testConfig(config.Config{DiscordToken: "MTIzNDU2Nzg5MDEyMzQ1Njc4.test.test", DiscordGuildID: "300"}), nil, zap.NewNop(), nil, nil, nil, nil, nil, nil, nil)
+			b, err := New(testConfig(config.Config{DiscordToken: "MTIzNDU2Nzg5MDEyMzQ1Njc4.test.test", DiscordGuildID: "300",
+				OpenRouterAPIKeys: []string{"test"}, OpenRouterDecisionModel: cmd.DeciderModel,
+				GarminMemoryFile: t.TempDir() + "/memory.md",
+			}), nil, zap.NewNop(), nil, nil, nil, nil, nil, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(b.Stop)
+			if b.garminDecisions == nil || b.garminDecisions != b.crowdDecisions {
+				t.Fatal("support and crowd control must share the Decider cooldown")
+			}
 			presence := b.Client.Gateway.Presence()
 			if presence == nil || presence.Status != discord.OnlineStatusOnline || len(presence.Activities) != 1 || presence.Activities[0].Type != discord.ActivityTypeCustom || value(presence.Activities[0].State) != "Keeping Metrolist on track 🎵" {
 				t.Fatalf("startup presence = %+v", presence)

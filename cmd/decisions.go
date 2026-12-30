@@ -21,6 +21,7 @@ const (
 	DecisionsBodyMax        = 64 << 10
 	DecisionsTimeout        = 15 * time.Second
 	decisionsAttemptTimeout = 4 * time.Second
+	deciderCooldown         = 2 * time.Minute
 )
 
 type DecisionQuestion struct {
@@ -61,11 +62,12 @@ type Decisions interface {
 }
 
 type DecisionsClient struct {
-	keys     []string
-	model    string
-	endpoint string
-	http     *http.Client
-	next     atomic.Uint64
+	keys       []string
+	model      string
+	endpoint   string
+	http       *http.Client
+	next       atomic.Uint64
+	flashUntil atomic.Int64 // Unix nanoseconds
 }
 
 func NewDecisionsClient(keys []string, model string) *DecisionsClient {
@@ -121,16 +123,20 @@ func (c *DecisionsClient) Decide(ctx context.Context, request DecisionRequest) (
 	if len(c.keys) == 0 || c.model == "" {
 		return nil, errors.New("Decisions is not configured")
 	}
-	body, err := decisionBody(request, c.model)
+	model := c.model
+	// Other models retry across keys. Decider gets at most one attempt per model.
+	attempts := max(2, len(c.keys))
+	if model == DeciderModel {
+		attempts = 2
+		if time.Now().UnixNano() < c.flashUntil.Load() {
+			model, attempts = deciderFlash, 1
+		}
+	}
+	body, err := decisionBody(request, model)
 	if err != nil || len(body) > DecisionsBodyMax {
 		return nil, errors.New("invalid or oversized Decisions request")
 	}
 	start := int((c.next.Add(1) - 1) % uint64(len(c.keys)))
-	// Fail over across every configured key once; a single key gets one repeat retry.
-	attempts := max(2, len(c.keys))
-	if c.model == DeciderModel {
-		attempts = 2
-	}
 	for attempt := 0; attempt < attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -146,7 +152,10 @@ func (c *DecisionsClient) Decide(ctx context.Context, request DecisionRequest) (
 			return response, err
 		}
 		if c.model == DeciderModel {
-			// Full and Flash have separate provider capacity. Both routes must stay free.
+			var httpErr *chatCompletionHTTPError
+			if errors.As(err, &httpErr) && httpErr.status == http.StatusTooManyRequests {
+				c.flashUntil.Store(time.Now().Add(deciderCooldown).UnixNano())
+			}
 			body, err = decisionBody(request, deciderFlash)
 			if err != nil || len(body) > DecisionsBodyMax {
 				return nil, errors.New("invalid or oversized Flash request")
