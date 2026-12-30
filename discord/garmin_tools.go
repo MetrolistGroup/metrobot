@@ -777,7 +777,7 @@ func (b *Bot) garminToolsForRequest(s *bot.Client, m *discord.Message, messages 
 		}
 		switch name {
 		case "warn_user":
-			return automatedMessage(m) || b.Warn == nil || b.Warn.DB == nil || s == nil || s.Rest == nil || s.Caches == nil || discordBotUserID(s) == 0 ||
+			return automatedMessage(m) || b.crowdActive(m.ChannelID.String()) || b.Warn == nil || b.Warn.DB == nil || s == nil || s.Rest == nil || s.Caches == nil || discordBotUserID(s) == 0 ||
 				b.Config == nil || m.GuildID == nil || *m.GuildID == 0 || snowflakeString(m.GuildID) != b.Config.DiscordGuildID
 		case "search_web":
 			return b.garminFirecrawl == nil

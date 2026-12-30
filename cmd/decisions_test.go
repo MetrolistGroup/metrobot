@@ -56,6 +56,7 @@ func TestDecisionsWireContract(t *testing.T) {
 
 func TestDecisionsRejectInvalidResponses(t *testing.T) {
 	for _, test := range []struct{ name, old, replacement string }{
+		{"truncated", `"answers":`, `"truncated":true,"answers":`},
 		{"missing answer", `"should_answer":{"type":"noul","noul":0.99},`, ""},
 		{"wrong type", `"type":"noul"`, `"type":"choice"`},
 		{"missing noul", `,"noul":0.99`, ""},

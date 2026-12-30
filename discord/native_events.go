@@ -57,6 +57,7 @@ func (b *Bot) installListeners() {
 		},
 		OnMessageCreate: func(e *events.MessageCreate) {
 			b.rememberMessageForLogs(s, &e.Message)
+			b.queueCrowdMessage(&e.Message, false)
 			go b.onMessageCreate(s, &e.Message)
 		},
 		OnGuildMemberJoin: func(e *events.GuildMemberJoin) { go b.onGuildMemberAdd(s, e) },
@@ -124,6 +125,9 @@ func (b *Bot) onRawMessageUpdate(s *bot.Client, event *events.Raw) error {
 	b.onMessageUpdateLog(s, &events.MessageUpdate{GenericMessage: &events.GenericMessage{
 		MessageID: current.ID, Message: current, ChannelID: current.ChannelID, GuildID: current.GuildID,
 	}, OldMessage: old})
+	if current.Content != old.Content {
+		b.queueCrowdMessage(&current, true)
+	}
 	return nil
 }
 

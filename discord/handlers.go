@@ -130,6 +130,10 @@ func (b *Bot) onMessageCreate(s *bot.Client, m *discord.Message) {
 		b.handleAutomatedGarminPrompt(s, m)
 		return
 	}
+	if args, ok := crowdCommand(m.Content); ok {
+		b.handleCrowdCommand(s, m, args)
+		return
+	}
 	if b.repostCleanYouTubeLinks(s, m) {
 		return
 	}

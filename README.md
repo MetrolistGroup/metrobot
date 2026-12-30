@@ -5,6 +5,7 @@ Metrobot is Metrolist's Discord and Telegram bot for moderation, logging, dehois
 ## Features
 
 - **Moderation and logging.** Slash commands and `!action` or `ok garmin` triggers handle bans, kicks, timeouts, warnings, `/dehoist`, `/approvenick`, `/bulkrole`, `/purge`, and `/scanreactions`, with Discord audit and case logging.
+- **Crowd control.** Use `ok garmin crowd control 30 minutes` in a Discord text channel or thread. Replace the duration with `status` or `off`. Metrobot adjusts slowmode and sends silent staff alerts. [Permissions and review limits](docs/support-routing.md#crowd-control).
 - **Garmin kill leaderboard.** Use `>>klb`, `>>killlb`, or `ok Garmin kill leaderboard` to see the top 10 moderators by points. Each successful `ok Garmin kill`, `France Modération guillotine`, or `English Moderation firing squad` earns one point, plus one extra the first time you kill each target. Ties favor more distinct targets. The board counts all past and new kills in the Discord moderation log. Points are separate from Kud.
 - **Markdown notes.** Staff manage notes with `/addnote`, `/editnote`, `/renamenote`, and `/delnote`. Users trigger notes via `/note`, `.name`, or inline `!!name`. See [note markup](docs/notes.md) for random groups, FAQs, and Components V2 layouts.
 - **AI chat and support.** Discord AI chat and `#app-support` routing use OpenRouter models, staff notes, embedded guides, and public GitHub lookups. Telegram has no AI chat handler. See [support routing](docs/support-routing.md).

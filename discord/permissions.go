@@ -31,6 +31,8 @@ var discordActionPermissions = map[string]discord.Permissions{
 	"bulkrole":         discord.PermissionManageRoles,
 	"purge":            discord.PermissionManageMessages,
 	"scanreactions":    discord.PermissionManageMessages,
+	"crowd-control":    discord.PermissionManageChannels,
+	"crowd-thread":     discord.PermissionManageThreads,
 	"ctx-reset":        discord.PermissionManageMessages,
 	"stay":             discord.PermissionManageMessages,
 	"notes":            discord.PermissionManageGuild,
@@ -197,7 +199,7 @@ func (d *DiscordBanner) hasPermission(callerID, action string, channelID snowfla
 		return errDiscordPermission("You don't have permission to use that command.")
 	}
 	permissions := caller.permissions
-	if need == discord.PermissionManageMessages && !caller.admin() {
+	if (need == discord.PermissionManageMessages || need == discord.PermissionManageChannels || need == discord.PermissionManageThreads) && !caller.admin() {
 		if channelID == 0 {
 			return fmt.Errorf("channel is required for action %q", action)
 		}

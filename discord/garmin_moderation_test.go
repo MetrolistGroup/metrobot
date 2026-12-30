@@ -45,9 +45,11 @@ func TestGarminWarningAction(t *testing.T) {
 		deleted      bool
 		ambient      bool
 		noPermission bool
+		crowd        bool
 		wantWarn     bool
 	}{
 		{name: "discretionary warning", reason: "Repeated abusive disruption", wantWarn: true},
+		{name: "crowd control", reason: "Repeated abuse", crowd: true},
 		{name: "administrator", reason: "Repeated abusive disruption", roles: []string{testAdminRoleID}},
 		{name: "higher role", reason: "Repeated abusive disruption", roles: []string{testHighRoleID}},
 		{name: "missing bot permission", reason: "Repeated abusive disruption", noPermission: true},
@@ -108,6 +110,12 @@ func TestGarminWarningAction(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			})})
 			m := &discord.Message{ID: 100, ChannelID: 5, GuildID: snowflakePtr("12"), Author: discord.User{ID: 56}, Content: "garmin, repeated disruptive abuse"}
+			if test.crowd {
+				b.crowds.Store("5", &crowdSession{})
+				if garminToolAvailable(b.garminToolsForRequest(client, m, nil, false), "warn_user") {
+					t.Fatal("warn tool available in crowd mode")
+				}
+			}
 			if test.deleted {
 				b.cancelDeletedGarminMessage(m.ChannelID.String(), m.ID.String())
 			}

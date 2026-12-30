@@ -44,7 +44,7 @@ func TestSupportFailuresKeepPendingQuestion(t *testing.T) {
 		for _, failure := range []string{"provider", "timeout", "empty", "nil", "evidence", "checker-error"} {
 			t.Run(map[bool]string{false: "explicit", true: "automatic"}[automatic]+"/"+failure, func(t *testing.T) {
 				b, client, sent := newSupportDecisionTestBot(t)
-				b.Config.OpenRouterDecisionModel = "perplexity/pplx-decider-v1.2"
+				b.Config.OpenRouterDecisionModel = cmd.DeciderModel
 				if err := b.Notes.AddNote("playback", "Playback checks", "DO_NOT_SEND_FALLBACK"); err != nil {
 					t.Fatal(err)
 				}

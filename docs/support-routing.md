@@ -13,6 +13,8 @@ Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-f
 - **Qwen decisions mode.** Setting `openrouter_decision_model` to `qwen/qwen3.7-flash` switches routing and evidence checks to OpenRouter chat completions with a validated `submit_decisions` tool schema because Qwen endpoints reject `tool_choice=required`. Routing disables reasoning, while evidence checks request a 512-token reasoning budget and map `problem == "none"` to `grounded` `1` or `0` instead of a second score.
 - **Unchecked legacy mode.** Leaving `openrouter_decision_model` empty uses chat-model triage in `#app-support` with no independent evidence check.
 
+Decider uses OpenRouter's `/api/v1/decisions` endpoint. If the full model times out or returns a transient error, Metrobot tries `perplexity/pplx-decider-flash-v1.3:free` once. Both routes require zero input and output prices.
+
 ## Triggers, sessions, and handoff
 
 - **Ordinary chat.** Outside `#app-support`, the bot answers case-insensitive `garmin <prompt>`, `metrobot`, `metro`, bot mentions, and direct replies to its replies. Ambient unprefixed follow-ups last two minutes for uninterrupted yes/no replies or clarification requests, except in `#general` where ambient mode is off. The model is asked for one or two complete sentences, usually 20-40 words in `#general` and under 60 words elsewhere. Reply text is never shortened after generation. Answers beyond Discord's 2,000 UTF-16-unit message limit are sent whole as `reply.md`; the complete answer remains in RAM conversation context.
@@ -23,6 +25,16 @@ Set `openrouter_api_keys` to enable AI features. Production runs `z-ai/glm-5.3-f
 - **Human handoff.** If someone in `#app-support` replies to or mentions another human, or tells the bot to stop with phrases like `shut up` or `stop replying`, active support sessions end and automatic replies pause for those users for 20 minutes.
 
 A slur or insult aimed at the bot does not trigger an automatic warning. During a conversation, the AI may call `warn_user` for extreme rudeness, persistent abuse, spam or severe disruption. It can warn only the current author, using the bot's native moderation permissions and role hierarchy. The warning records the infraction and applies one-quarter of the usual escalating timeout: 15 minutes for the first warning, 20 for the second, then 25. An existing longer timeout stays in effect. Staff-issued warnings keep their usual duration.
+
+## Crowd control
+
+Use `ok garmin crowd control 30 minutes` or `ok garmin crowd control 1 hour` in the affected text channel or thread. The caller and bot need Manage Channels or, in a thread, Manage Threads. Repeating the command sets a new end time. Use `ok garmin crowd control status` for coverage and slowmode or `ok garmin crowd control off` to stop early.
+
+Metrobot raises slowmode when at least three people send 10 messages in 10 seconds or 45 in a minute. It steps down after two quiet minutes. Staff edits take precedence. At expiry the bot restores the original value only if it still controls slowmode. SQLite keeps session settings, counts and review reservations across restarts. Pending chat stays in memory and is lost on restart.
+
+Every human text message and content edit enters review, except crowd control commands. Batches contain up to 25 messages, six recent lines and available reply context. Textless attachments, unavailable messages and failed reviews count as skipped. The bot checks the context cutoff and discards stale results. Review uses free Decider v1.3, with Flash v1.3 on transient failure. The bot reserves at most 60 batches in a rolling 30 minutes across all channels. It keeps slowmode running if review runs out of capacity.
+
+A non-safe classification with probability at least 0.8 produces a silent embed in the configured case channel, `#metrobot-logs`. The bot groups alerts by channel and category for ten minutes and links the ten most recent messages. Staff decide what to do. Automatic Garmin warnings are disabled in the active channel.
 
 ## Routing and verification
 

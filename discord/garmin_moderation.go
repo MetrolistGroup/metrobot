@@ -14,7 +14,7 @@ const garminModerationInstructions = `Moderation: ignore isolated bait and insul
 
 func (b *Bot) warnGarminUser(s *bot.Client, m *discord.Message, reason string) (bool, error) {
 	if b.Warn == nil || b.Warn.DB == nil || s == nil || s.Rest == nil || s.Caches == nil || discordBotUserID(s) == 0 ||
-		b.Config == nil || m == nil || m.Author.ID == 0 || automatedMessage(m) ||
+		b.Config == nil || m == nil || b.crowdActive(m.ChannelID.String()) || m.Author.ID == 0 || automatedMessage(m) ||
 		m.GuildID == nil || *m.GuildID == 0 || snowflakeString(m.GuildID) != b.Config.DiscordGuildID {
 		return false, fmt.Errorf("automatic warnings are unavailable")
 	}

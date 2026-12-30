@@ -46,6 +46,13 @@ func (d *DB) Close() error {
 
 func (d *DB) migrate() error {
 	migrations := []string{
+		`CREATE TABLE IF NOT EXISTS crowd_control (
+ guild TEXT NOT NULL, channel TEXT PRIMARY KEY, expires INTEGER NOT NULL,
+ original INTEGER NOT NULL, current INTEGER NOT NULL, pending INTEGER NOT NULL,
+ peak INTEGER NOT NULL, manual INTEGER NOT NULL, reviewed INTEGER NOT NULL,
+ missed INTEGER NOT NULL, flags INTEGER NOT NULL, tokens INTEGER NOT NULL
+ )`,
+		`CREATE TABLE IF NOT EXISTS crowd_batches (sent INTEGER NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS notes (
 			name       TEXT PRIMARY KEY,
 			short_desc TEXT NOT NULL DEFAULT '',

@@ -26,6 +26,10 @@ import (
 )
 
 type Bot struct {
+	crowds               sync.Map // channel ID to *crowdSession
+	crowdMu              sync.Mutex
+	crowdDecisions       cmd.Decisions
+	crowdWorkers         sync.WaitGroup
 	Client               *bot.Client
 	Config               *config.Config
 	DB                   *db.DB
@@ -143,6 +147,7 @@ func New(cfg *config.Config, database *db.DB, logger *zap.Logger,
 	}
 	b.Client = session
 	if len(cfg.OpenRouterAPIKeys) > 0 {
+		b.crowdDecisions = cmd.NewDecisionsClient(cfg.OpenRouterAPIKeys, cmd.DeciderModel)
 		b.garminAI = cmd.NewOpenRouterClient(cfg.OpenRouterAPIKeys, cfg.OpenRouterModel)
 		if cfg.OpenRouterDecisionModel != "" {
 			b.garminDecisions = cmd.NewDecisionsClient(cfg.OpenRouterAPIKeys, cfg.OpenRouterDecisionModel)
@@ -187,6 +192,13 @@ func (b *Bot) Start() error {
 		if err := b.DB.RecoverKud(); err != nil {
 			return fmt.Errorf("recovering Kud escrow: %w", err)
 		}
+		sessions, err := b.DB.CrowdSessions(b.Config.DiscordGuildID)
+		if err != nil {
+			return fmt.Errorf("loading crowd control: %w", err)
+		}
+		for _, s := range sessions {
+			b.crowds.Store(s.Channel, newCrowdSession(s))
+		}
 		go b.drainKudHourly()
 	}
 	ctx, cancel := context.WithTimeout(b.lifecycle, 30*time.Second)
@@ -201,6 +213,10 @@ func (b *Bot) Start() error {
 		b.Stop()
 		return fmt.Errorf("waiting for Discord READY: %w", ctx.Err())
 	}
+	if b.DB != nil {
+		b.crowdWorkers.Add(1)
+		go b.runCrowdControl()
+	}
 	user, _ := b.Client.Caches.SelfUser()
 	b.Logger.Info("discord bot connected", zap.String("user", user.Username), zap.String("guild", b.Config.DiscordGuildID))
 	if err := b.registerCommands(); err != nil {
@@ -214,6 +230,7 @@ func (b *Bot) Stop() {
 	b.stopOnce.Do(func() {
 		b.Logger.Info("shutting down discord bot")
 		b.cancelLifecycle()
+		b.crowdWorkers.Wait()
 		b.kudMu.Lock()
 		for _, game := range b.kudGames {
 			if game.timer != nil {
