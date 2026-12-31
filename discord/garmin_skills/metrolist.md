@@ -8,6 +8,8 @@ The app plays YouTube Music with or without signing in, without ads. Signing in 
 
 Links: website https://metrolist.cc, FAQ https://metrolist.cc/#faq, Discord https://dsc.gg/metrolist, Telegram https://t.me/metrolistapp, stable downloads https://github.com/MetrolistGroup/Metrolist/releases/latest, bug reports https://github.com/MetrolistGroup/Metrolist/issues/new
 
+Official nightlies include Android APK, iOS IPA, Linux x64 AppImage, macOS arm64 DMG and Windows x64 ZIP. Check `get_metrolist_changes(ref=nightly)` for current files and links, including the optional Windows installer. Never call a download unofficial just because it is missing from the current list.
+
 ## On-demand platform and feature details
 
 Requirements and stable files:
@@ -16,9 +18,9 @@ Requirements and stable files:
 - Windows 10 or newer: x64 or ARM64, as an installer or a portable zip. The x64 zip is https://github.com/MetrolistGroup/Metrolist/releases/latest/download/Metrolist-Desktop-windows.zip.
 - macOS 15 or newer: Apple silicon or Intel DMG. The app is unsigned, so macOS asks before the first start. Homebrew: `brew install --cask metrolistgroup/tap/metrolist`.
 - Linux: x64 or ARM64 AppImage. Community packages: AUR `metrolist-desktop-bin`, a Nix flake and a Flatpak on https://flatpark.org/apps/com.metrolist.desktop/. The project itself does not release MSI, DEB, RPM or Flatpak files.
-Other file names contain the version, so read them from the release. `SHA256SUMS` in each release has the checksums.
+Check the stable release for versioned filenames and `SHA256SUMS`.
 
-Nightly is a public test build made from every change on main: https://github.com/MetrolistGroup/Metrolist/releases/tag/nightly. It has files for Android, Windows x64 and Linux x64 only. It installs over stable. Say that it may be unstable, never promise that it fixes something, and do not ask for a backup first.
+GitHub schedules a [nightly](https://github.com/MetrolistGroup/Metrolist/releases/tag/nightly) daily when main changes. Maintainers can also start one manually. The Linux .zsync file is update metadata. Download the AppImage to run the app. Sign the IPA for your device before installing. Nightly installs over stable. Say that it may be unstable, never promise that it fixes something, and do not ask for a backup first.
 
 Features: Discord Rich Presence; Last.fm, ListenBrainz, Sonosphere and teal.fm scrobbling; Listen Together; casting to Google Cast, FCast, Sonos and DLNA; Device Connect; Android Auto; widgets; equalizer and crossfade; lyrics with translation and romanization; song recognition; music videos; animated covers; Wrapped recaps; imports from other music apps and services; filters for explicit, AI-made and short songs; themes and player layouts.
 

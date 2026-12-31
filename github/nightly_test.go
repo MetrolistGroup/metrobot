@@ -31,7 +31,7 @@ func TestNightlyResolvesTagCachesAndPreservesPublicBoundary(t *testing.T) {
 					if mode == "wrong-tag" {
 						tag = "v14"
 					}
-					fmt.Fprintf(w, `{"tag_name":%q,"prerelease":%t,"draft":%t,"html_url":"https://github.com/owner/repo/releases/tag/nightly","assets":[{"name":"Metrolist.apk","browser_download_url":"https://example.com/Metrolist.apk"}]}`, tag, mode != "stable", mode == "draft")
+					fmt.Fprintf(w, `{"tag_name":%q,"prerelease":%t,"draft":%t,"html_url":"https://github.com/owner/repo/releases/tag/nightly","assets":[{"name":"Metrolist.ipa","state":"new","browser_download_url":"https://example.com/Metrolist.ipa"},{"name":"Metrolist.apk","state":"uploaded","browser_download_url":"https://example.com/Metrolist.apk"}]}`, tag, mode != "stable", mode == "draft")
 				default:
 					t.Errorf("unexpected API path %s", r.URL.Path)
 					w.WriteHeader(404)
@@ -62,6 +62,9 @@ func TestNightlyResolvesTagCachesAndPreservesPublicBoundary(t *testing.T) {
 					t.Fatal(result)
 				}
 				return
+			}
+			if len(result.Assets) != 1 || result.Assets[0].Name != "Metrolist.apk" {
+				t.Fatal("expected only uploaded assets", result.Assets)
 			}
 			result.Assets[0].Name = "mutated"
 			cached, err := client.GetNightly(context.Background())

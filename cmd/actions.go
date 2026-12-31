@@ -38,9 +38,16 @@ func formatNightlyRelease(release *gh.ReleaseInfo, isTelegram bool) string {
 		switch {
 		case asset.Name == "Metrolist.apk":
 			platform = "Android 7+"
+		case asset.Name == "Metrolist.ipa":
+			platform = "iOS / iPadOS (sign before installing)"
+		case asset.Name == "Metrolist-Desktop-macos-arm64.dmg":
+			platform = "macOS Apple silicon"
 		case asset.Name == "Metrolist-Desktop-windows.zip":
-			platform = "Windows x64"
-		case strings.HasPrefix(asset.Name, "metrolist-desktop-linux-x64-") && strings.HasSuffix(asset.Name, ".AppImage"):
+			platform = "Windows x64 portable"
+		case asset.Name == "Metrolist-Installer-windows-x64.exe":
+			platform = "Windows x64 installer"
+		case asset.Name == "Metrolist-Desktop-linux-x64.AppImage",
+			strings.HasPrefix(asset.Name, "metrolist-desktop-linux-x64-") && strings.HasSuffix(asset.Name, ".AppImage"):
 			platform = "Linux x64"
 		}
 		if platform == "" || asset.DownloadURL == "" {

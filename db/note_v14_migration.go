@@ -36,13 +36,32 @@ func (d *DB) migrateV14Notes() error {
 	if err != nil {
 		return err
 	}
+	if err := d.migrateManagedNotes("metrolist_v14_notes_v1", "pre_v14", current); err != nil {
+		return err
+	}
+	return d.migrateManagedNotes("metrolist_nightly_notes_v1", "pre_nightly", current)
+}
+
+func (d *DB) migrateManagedNotes(marker, prefix string, current []managedNote) error {
+	tx, err := d.conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var done int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM migrations WHERE name = ?`, marker).Scan(&done); err != nil {
+		return err
+	}
+	if done != 0 {
+		return tx.Commit()
+	}
 	paths, err := managedNoteVersions.ReadDir("note_versions")
 	if err != nil {
 		return err
 	}
 	previous := make(map[string][]managedNote)
 	for _, path := range paths {
-		if !strings.HasPrefix(path.Name(), "pre_v14") {
+		if !strings.HasPrefix(path.Name(), prefix) {
 			continue
 		}
 		notes, err := readManagedNotes("note_versions/" + path.Name())
@@ -53,20 +72,11 @@ func (d *DB) migrateV14Notes() error {
 			previous[note.Name] = append(previous[note.Name], note)
 		}
 	}
-	tx, err := d.conn.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var done int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM migrations WHERE name = 'metrolist_v14_notes_v1'`).Scan(&done); err != nil {
-		return err
-	}
-	if done != 0 {
-		return tx.Commit()
-	}
 	var outcomes []string
 	for _, note := range current {
+		if len(previous[note.Name]) == 0 {
+			continue
+		}
 		var content, description string
 		err := tx.QueryRow(`SELECT content, short_desc FROM notes WHERE name = ?`, note.Name).Scan(&content, &description)
 		if err == sql.ErrNoRows {
@@ -98,14 +108,14 @@ func (d *DB) migrateV14Notes() error {
 		}
 		outcomes = append(outcomes, fmt.Sprintf("%s: updated", note.Name))
 	}
-	if _, err := tx.Exec(`INSERT INTO migrations (name) VALUES ('metrolist_v14_notes_v1')`); err != nil {
+	if _, err := tx.Exec(`INSERT INTO migrations (name) VALUES (?)`, marker); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
 	for _, outcome := range outcomes {
-		log.Printf("Metrolist v14 note migration: %s", outcome)
+		log.Printf("%s migration: %s", marker, outcome)
 	}
 	return nil
 }

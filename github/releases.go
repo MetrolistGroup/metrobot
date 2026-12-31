@@ -246,6 +246,9 @@ func (r *ReleasesClient) GetNightly(ctx context.Context) (*ReleaseInfo, error) {
 	if release.GetDraft() || release.GetTagName() != "nightly" || !release.GetPrerelease() {
 		return nil, fmt.Errorf("nightly tag is not a published prerelease")
 	}
+	release.Assets = slices.DeleteFunc(release.Assets, func(asset *github.ReleaseAsset) bool {
+		return asset.GetState() != "uploaded"
+	})
 	info := releaseInfo(release)
 	r.store(&r.nightly, info)
 	return info, nil

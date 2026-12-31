@@ -141,6 +141,11 @@ func TestV14ProjectDetailsLoadOnDemand(t *testing.T) {
 			t.Errorf("old product split %q", old)
 		}
 	}
+	for _, fact := range []string{"iOS IPA", "Linux x64 AppImage", "macOS arm64 DMG", "get_metrolist_changes(ref=nightly)"} {
+		if !strings.Contains(core, fact) {
+			t.Errorf("missing nightly guidance %q", fact)
+		}
+	}
 	if strings.Contains(core, "SHA256SUMS") || strings.Contains(core, "FCast") || !strings.Contains(core, "public") {
 		t.Fatal("static prefix includes rare details or omits public status")
 	}

@@ -170,7 +170,13 @@ func TestNightlyUsesReleaseCommitWhenTagLags(t *testing.T) {
 		case r.URL.Path == "/repos/owner/repo/releases/latest":
 			fmt.Fprint(w, `{"tag_name":"v1"}`)
 		case r.URL.Path == "/repos/owner/repo/releases/tags/nightly":
-			fmt.Fprintf(w, `{"tag_name":"nightly","target_commitish":%q,"body":"private build notes, built from [%s](https://github.com/owner/repo/commit/%s)","assets":[{"name":"app.apk","state":"uploaded","browser_download_url":"https://github.com/owner/repo/releases/download/nightly/app.apk"}]}`, built, built[:7], built)
+			fmt.Fprintf(w, `{"tag_name":"nightly","target_commitish":%q,"body":"private build notes, built from [%s](https://github.com/owner/repo/commit/%s)","assets":[
+				{"name":"Metrolist.apk","state":"uploaded","browser_download_url":"https://example.com/Metrolist.apk"},
+				{"name":"Metrolist.ipa","state":"uploaded","browser_download_url":"https://example.com/Metrolist.ipa"},
+				{"name":"Metrolist-Desktop-linux-x64.AppImage","state":"uploaded","browser_download_url":"https://example.com/linux.AppImage"},
+				{"name":"Metrolist-Desktop-linux-x64.AppImage.zsync","state":"uploaded","browser_download_url":"https://example.com/linux.AppImage.zsync"},
+				{"name":"incomplete.zip","state":"new","browser_download_url":"https://example.com/incomplete.zip"},
+				{"name":"missing-url.dmg","state":"uploaded"}]}`, built, built[:7], built)
 		case r.URL.Path == "/repos/owner/repo/git/ref/tags/nightly":
 			fmt.Fprintf(w, `{"object":{"type":"commit","sha":%q}}`, stale)
 		case strings.HasPrefix(r.URL.Path, "/repos/owner/repo/compare/"):
@@ -186,6 +192,17 @@ func TestNightlyUsesReleaseCommitWhenTagLags(t *testing.T) {
 	output, err := client.ChangesSinceRelease(context.Background(), "nightly", "")
 	if err != nil || !strings.HasSuffix(compared, "v1..."+built) || !strings.Contains(output, "fix downloads") {
 		t.Fatalf("compared %q: %s, %v", compared, output, err)
+	}
+	var result struct {
+		Nightly githubReleaseEvidence `json:"nightly_release"`
+	}
+	if err := json.Unmarshal([]byte(output), &result); err != nil {
+		t.Fatal(err)
+	}
+	assets := result.Nightly.Assets
+	if len(assets) != 4 || assets[0].Name != "Metrolist.apk" || assets[1].Name != "Metrolist.ipa" ||
+		assets[2].URL != "https://example.com/linux.AppImage" || assets[3].Name != "Metrolist-Desktop-linux-x64.AppImage.zsync" {
+		t.Fatalf("wrong published nightly assets: %+v", assets)
 	}
 	if strings.Contains(output, "private build notes") {
 		t.Fatal("release notes were copied into the evidence")

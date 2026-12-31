@@ -90,4 +90,6 @@ On first open, `note_markup_v1` runs once inside a transaction, adds `markup_ena
 
 After `note_markup_v1`, `metrolist_v14_notes_v1` runs once in a transaction and compares stored notes against `db/note_versions/pre_v14*.json`, also matching `note_markup_v1`-wrapped `kmp`. Unchanged matches for the 15 notes in `docs/support-notes.json` receive the current body, `short_desc`, and active `markup_enabled` flag from `db/note_versions/v14.json`.
 
+`metrolist_nightly_notes_v1` updates only `nightly` and `whatsnightly` when both the text and description match a version in `db/note_versions/pre_nightly.json`. This also covers databases that already ran the v14 migration.
+
 Absent notes, already-current notes, and staff-edited notes are skipped and logged for manual review. The migration does not alter `garmin-memory.md`, `garmin_base_system_prompt`, or `testertour`. Donor welcomes now use `donorwelcome` when present or a public thank-you fallback, never `testertour`.

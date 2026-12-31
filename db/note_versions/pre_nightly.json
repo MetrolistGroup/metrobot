@@ -1,0 +1,22 @@
+[
+  {
+    "name": "nightly",
+    "short_desc": "Install the public Metrolist v14 nightly for Android, Linux x64 or Windows x64. Back up; unstable, no promised fix.",
+    "content": "## Try nightly\nNightly is the rolling [GitHub prerelease tagged nightly](https://github.com/MetrolistGroup/Metrolist/releases/tag/nightly), rebuilt on every push to main. It may be unstable and does not guarantee a fix.\n\n1. Back up your library and settings.\n2. Android 7+: download [Metrolist.apk](https://github.com/MetrolistGroup/Metrolist/releases/download/nightly/Metrolist.apk). Linux x64: choose the versioned `metrolist-desktop-linux-x64-<version>+<sha7>.AppImage` on the prerelease. Windows x64: choose [Metrolist-Desktop-windows.zip](https://github.com/MetrolistGroup/Metrolist/releases/download/nightly/Metrolist-Desktop-windows.zip).\n3. Nightly installs over stable in place. **Do not uninstall or clear app data.** If installation fails, provide the exact error.\n\nVersions look like `14.0.0+54715a5`. Do not assume other platform assets are available in nightly; check its uploaded files."
+  },
+  {
+    "name": "whatsnightly",
+    "short_desc": "Explain Metrolist v14 nightly versus stable and its rolling public prerelease.",
+    "content": "Nightly is Metrolist's unstable development build, rebuilt on every push to main as the public [nightly prerelease](https://github.com/MetrolistGroup/Metrolist/releases/tag/nightly). Versions look like `14.0.0+54715a5`. It can include newer changes and new bugs. Back up before installing it over stable in place. Use `.nightly` for available Android, Linux x64 and Windows x64 downloads; use stable for the regular release."
+  },
+  {
+    "name": "nightly",
+    "short_desc": "Download links for the Metrolist nightly test version on Android, Windows and Linux x64. Installs over the current app; may have bugs.",
+    "content": "# Get the nightly version\n\nNightly is the newest test version of Metrolist. It gets fixes first, but it can have new bugs.\n\nTap your system to download it:\n- [Android](<https://github.com/MetrolistGroup/Metrolist/releases/download/nightly/Metrolist.apk>)\n- [Windows](<https://github.com/MetrolistGroup/Metrolist/releases/download/nightly/Metrolist-Desktop-windows.zip>)\n- [Linux](<https://github.com/MetrolistGroup/Metrolist/releases/download/nightly/Metrolist-Desktop-linux-x64.AppImage>)\n\nInstall it over the app you already have. You don't need to uninstall anything."
+  },
+  {
+    "name": "whatsnightly",
+    "short_desc": "Explains what the Metrolist nightly test version is and how it differs from the normal stable version.",
+    "content": "Nightly is a test version of Metrolist. It's rebuilt every time the developers change the code, so it gets new fixes first. It can also have new bugs. You can see it on the [nightly release page](<https://github.com/MetrolistGroup/Metrolist/releases/tag/nightly>).\n\nStable is the normal version. Use stable if you just want the app to work.\n\nSend `.nightly` to get it. It installs over the app you already have."
+  }
+]

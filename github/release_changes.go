@@ -75,7 +75,7 @@ func (c *AssistantClient) ChangesSinceRelease(ctx context.Context, ref, query st
 		if err != nil {
 			return "", err
 		}
-		// The release job can publish a new build before it moves the tag. The release notes name the built commit.
+		// The nightly tag stays fixed. The release notes confirm which commit was built.
 		if !strings.EqualFold(head, nightly.Target) {
 			if !strings.Contains(strings.ToLower(nightly.Body), strings.ToLower(nightly.Target)) {
 				return "", fmt.Errorf("nightly tag does not match its declared build commit")
@@ -84,13 +84,15 @@ func (c *AssistantClient) ChangesSinceRelease(ctx context.Context, ref, query st
 		}
 		nightly.Body = ""
 		assets := nightly.Assets[:0]
+		hasAPK := false
 		for _, asset := range nightly.Assets {
-			if asset.State == "uploaded" && asset.URL != "" && strings.HasSuffix(strings.ToLower(asset.Name), ".apk") {
+			if asset.State == "uploaded" && asset.URL != "" && asset.Name != "" {
+				hasAPK = hasAPK || strings.HasSuffix(strings.ToLower(asset.Name), ".apk")
 				assets = append(assets, asset)
 			}
 		}
 		nightly.Assets = assets
-		if len(assets) == 0 {
+		if !hasAPK {
 			return "", fmt.Errorf("nightly has no published uploaded APK")
 		}
 	} else {
@@ -186,8 +188,6 @@ func (c *AssistantClient) ChangesSinceRelease(ctx context.Context, ref, query st
 		if len(result.Commits) > 0 {
 			result.Commits = result.Commits[:len(result.Commits)-1]
 			result.More = true
-		} else if nightly != nil && len(nightly.Assets) > 1 {
-			nightly.Assets = nightly.Assets[:len(nightly.Assets)-1]
 		} else {
 			return "", fmt.Errorf("release metadata exceeds the tool budget")
 		}

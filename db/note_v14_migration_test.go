@@ -189,3 +189,48 @@ func TestV14MigrationReportsExactLatestSet(t *testing.T) {
 		t.Fatal("unexpected update count", output.String())
 	}
 }
+
+func TestNightlyNotesAfterV14Migration(t *testing.T) {
+	previous, err := readManagedNotes("note_versions/pre_nightly.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, note := range previous {
+		d, err := Open(legacyNotes(t, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer d.Close()
+		if err := d.AddNote(note.Name, note.Description, note.Content); err != nil {
+			t.Fatal(err)
+		}
+		migrate := func() {
+			t.Helper()
+			if _, err := d.conn.Exec(`DELETE FROM migrations WHERE name = 'metrolist_nightly_notes_v1'`); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.migrateV14Notes(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		migrate()
+		got, err := d.GetNote(note.Name)
+		if err != nil || got == note.Content {
+			t.Fatalf("old %s note survived: %v", note.Name, err)
+		}
+		if note.Name == "nightly" {
+			for _, name := range []string{"Metrolist.apk", "Metrolist.ipa", "Metrolist-Desktop-linux-x64.AppImage", "Metrolist-Desktop-macos-arm64.dmg", "Metrolist-Desktop-windows.zip"} {
+				if !strings.Contains(got, "/download/nightly/"+name) {
+					t.Errorf("missing link for %s", name)
+				}
+			}
+		}
+		if err := d.EditNote(note.Name, "staff description", note.Content); err != nil {
+			t.Fatal(err)
+		}
+		migrate()
+		if got, err := d.GetNote(note.Name); err != nil || got != note.Content {
+			t.Fatal("overwrote a staff edit", err)
+		}
+	}
+}
